@@ -1,6 +1,7 @@
 from django.db import transaction
 from rest_framework.exceptions import ValidationError, PermissionDenied
 from core.services.special_needs_summary import build_summary, completion
+from core.services.report_policy_service import report_deadline, submission_date
 from html import escape
 
 from django.core.files.base import ContentFile
@@ -10,6 +11,7 @@ from rest_framework import status, viewsets
 from rest_framework.decorators import action
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
+from core.permissions import ChildReportPermission
 
 from core.models import CDC, Report, SpecialNeedsAssessment
 from core.serializers import SpecialNeedsAssessmentSerializer
@@ -19,7 +21,7 @@ from core.services.grant_to_operate_service import GrantToOperateService
 
 class SpecialNeedsAssessmentViewSet(viewsets.ModelViewSet):
     serializer_class = SpecialNeedsAssessmentSerializer
-    permission_classes = [IsAuthenticated]
+    permission_classes = [ChildReportPermission]
 
     def get_queryset(self):
         queryset = SpecialNeedsAssessment.objects.select_related(
@@ -105,9 +107,10 @@ class SpecialNeedsAssessmentViewSet(viewsets.ModelViewSet):
             )
         if not completion(assessment.checklist)['complete']:
             return Response({'error': 'Answer every checklist item before submitting. You can save an unfinished assessment as a draft.'}, status=400)
-        assessment.status = 'submitted'
-        assessment.submitted_on = timezone.now()
-        assessment.save(update_fields=['status', 'submitted_on', 'updated_at'])
+        validated = self.get_serializer(assessment, data={'status': 'submitted',
+            'checklist': assessment.checklist, 'domain_scores': assessment.domain_scores}, partial=True)
+        validated.is_valid(raise_exception=True)
+        assessment = validated.save(submitted_on=timezone.now())
         ActivityLogService.log(request.user, 'special_needs_submitted', f'Special needs assessment submitted for {assessment.child.name}.', 'special_needs_assessment', assessment.id)
         return Response(self.get_serializer(assessment).data)
 
@@ -191,6 +194,7 @@ class SpecialNeedsAssessmentViewSet(viewsets.ModelViewSet):
             year=year,
             status='under_review',
             is_complete=False,
+            is_on_time=submission_date(timezone.now()) <= report_deadline(year, quarter=quarter),
         )
         revision_id = request.data.get('revision_report')
         if revision_id:

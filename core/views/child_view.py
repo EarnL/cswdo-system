@@ -15,7 +15,7 @@ from core.models import AcademicYear, CDC, Child, ChildHealthRecord, SpecialNeed
 from core.serializers import ChildSerializer
 from core.services.data_integration_service import DataIntegrationService
 from core.services.grant_to_operate_service import GrantToOperateService
-from core.permissions import PlanningReadOnlyAuthenticated
+from core.permissions import OperationalRecordPermission
 from core.models import CDCPopulationBasis, PopulationMembership, Barangay, ChildTransfer
 from core.services.population_basis_service import working_year, basis_for
 
@@ -39,7 +39,7 @@ class ChildViewSet(viewsets.ModelViewSet):
         )
     ).all()
     serializer_class = ChildSerializer
-    permission_classes = [PlanningReadOnlyAuthenticated]
+    permission_classes = [OperationalRecordPermission]
 
     def _can_access_cdc(self, user, cdc):
         if user.role in ['admin', 'staff', 'cho', 'planning', 'city_planning']:

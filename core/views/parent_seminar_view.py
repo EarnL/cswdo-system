@@ -1,6 +1,7 @@
 from rest_framework import status, viewsets
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
+from core.permissions import OperationalRecordPermission
 
 from core.models import ParentSeminar
 from core.serializers.parent_seminar_serializer import ParentSeminarSerializer
@@ -9,7 +10,7 @@ from core.serializers.parent_seminar_serializer import ParentSeminarSerializer
 class ParentSeminarViewSet(viewsets.ModelViewSet):
     queryset = ParentSeminar.objects.select_related('cdc', 'cdc__barangay', 'recorded_by').all()
     serializer_class = ParentSeminarSerializer
-    permission_classes = [IsAuthenticated]
+    permission_classes = [OperationalRecordPermission]
 
     def _can_access_cdc(self, user, cdc):
         if user.role in ['admin', 'staff', 'cho']:

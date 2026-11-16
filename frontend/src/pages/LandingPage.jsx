@@ -1,15 +1,20 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { CircleMarker, Popup, GeoJSON, MapContainer, TileLayer, useMap } from 'react-leaflet';
+import { Popup, GeoJSON, MapContainer, TileLayer, useMap } from 'react-leaflet';
 import L from 'leaflet';
 import api from '../api';
+import { refreshData } from '../dataCache';
+import ThemeToggle from '../components/ThemeProvider';
+import { installPublicMapGestures } from '../components/publicMapGestures';
 import PopulationBasisNotice from '../components/PopulationBasisNotice';
+import CdcMarkerCluster, { CdcMapMarker } from '../components/CdcMarkerCluster';
 import lucenaBarangays from '../data/lucenaBarangays_simplified.json';
 import 'leaflet/dist/leaflet.css';
 import './LandingPage.css';
 
 const DEFAULT_CENTER = [13.9411, 121.6177];
 const MAP_BOUNDS = L.geoJSON(lucenaBarangays).getBounds();
+const PUBLIC_CDC_ICON = L.divIcon({ className: 'public-cdc-dot', iconSize: [12, 12], iconAnchor: [6, 6] });
 
 const normalizeBarangayKey = (value = '') =>
   String(value)
@@ -26,7 +31,7 @@ const toNumber = (value, fallback = 0) => {
 };
 
 const formatNumber = (value) => value == null ? 'Not available' : toNumber(value).toLocaleString();
-const formatPercent = (value) => value == null ? 'Not available' : `${Math.max(0, Math.min(100, toNumber(value))).toFixed(1)}%`;
+const formatPercent = (value) => value == null ? 'Not available' : `${Math.max(0, Math.min(100, toNumber(value))).toFixed(0)}%`;
 
 const emptyPublicRow = (barangay) => ({
   key: normalizeBarangayKey(barangay),
@@ -57,14 +62,27 @@ function FitMapToLucena() {
 
   useEffect(() => {
     if (MAP_BOUNDS?.isValid?.()) {
-      map.fitBounds(MAP_BOUNDS, { padding: [24, 24], maxZoom: 12, animate: false });
+      map.fitBounds(MAP_BOUNDS, { padding: [28, 28], maxZoom: 13, animate: false });
     }
+    let frame;
+    const observer = new ResizeObserver(() => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => map.invalidateSize({ pan: false, animate: false }));
+    });
+    observer.observe(map.getContainer());
+    return () => { observer.disconnect(); cancelAnimationFrame(frame); };
   }, [map]);
 
   return null;
 }
 
-function PublicBarangayMap({ rows, selectedKey, onSelect }) {
+function PublicMapGestures() {
+  const map = useMap();
+  useEffect(() => installPublicMapGestures(map), [map]);
+  return null;
+}
+
+function PublicBarangayMap({ rows, selectedKey, onSelect, focusRequest }) {
   const rowByKey = useMemo(() => {
     const lookup = new Map();
     rows.forEach((row) => lookup.set(row.key, row));
@@ -81,12 +99,15 @@ function PublicBarangayMap({ rows, selectedKey, onSelect }) {
       className="public-landing-map"
       center={DEFAULT_CENTER}
       zoom={12}
-      minZoom={11}
-      maxZoom={15}
-      scrollWheelZoom={false}
-      style={{ width: '100%', height: '100%', minHeight: 440 }}
+      minZoom={10}
+      zoomSnap={0}
+      maxZoom={18}
+      scrollWheelZoom
+      touchZoom
+      style={{ width: '100%', height: '100%' }}
     >
       <FitMapToLucena />
+      <PublicMapGestures />
       <TileLayer
         attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
         url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
@@ -103,7 +124,7 @@ function PublicBarangayMap({ rows, selectedKey, onSelect }) {
             color: selected ? '#111827' : tone.border,
             weight: selected ? 3 : 1.3,
             fillColor: tone.fill,
-            fillOpacity: selected ? 0.76 : 0.58,
+            fillOpacity: selected ? 0.58 : 0.42,
           };
         }}
         onEachFeature={(feature, layer) => {
@@ -128,19 +149,21 @@ function PublicBarangayMap({ rows, selectedKey, onSelect }) {
           `);
           layer.on({
             click: () => onSelect(row.key),
-            mouseover: () => layer.setStyle({ weight: 3, fillOpacity: 0.78 }),
+            mouseover: () => layer.setStyle({ weight: 3, fillOpacity: 0.6 }),
             mouseout: () => {
               const selected = row.key === selectedKey;
-              layer.setStyle({ weight: selected ? 3 : 1.3, fillOpacity: selected ? 0.76 : 0.58 });
+              layer.setStyle({ weight: selected ? 3 : 1.3, fillOpacity: selected ? 0.58 : 0.42 });
             },
           });
         }}
       />
+      <CdcMarkerCluster focusRequest={focusRequest}>
       {rows.flatMap(row => (row.locations || []).filter(cdc => cdc.lat != null && cdc.lng != null && Number.isFinite(Number(cdc.lat)) && Number.isFinite(Number(cdc.lng))).map(cdc => (
-        <CircleMarker key={cdc.id} center={[Number(cdc.lat), Number(cdc.lng)]} radius={6} pathOptions={{ color: '#ffffff', weight: 2, fillColor: '#1d4ed8', fillOpacity: 1 }}>
+        <CdcMapMarker key={cdc.id} cdcId={cdc.id} title={cdc.name} alt={`CDC: ${cdc.name}`} lat={cdc.lat} lng={cdc.lng} icon={PUBLIC_CDC_ICON}>
           <Popup><div className="space-y-1 text-sm"><strong>{cdc.name}</strong><p>{row.barangay}</p><p>{cdc.address || 'Address not recorded'}</p><p>Recorded capacity: {formatNumber(cdc.capacity)}</p><p>{cdc.operating_days} {cdc.operating_hours}</p><button type="button" className="font-semibold text-blue-700" onClick={() => onSelect(row.key)}>View barangay summary</button></div></Popup>
-        </CircleMarker>
+        </CdcMapMarker>
       )))}
+      </CdcMarkerCluster>
     </MapContainer>
   );
 }
@@ -149,6 +172,7 @@ function LandingPage() {
   const [publicRows, setPublicRows] = useState([]);
   const [loading, setLoading] = useState(true);
   const [selectedKey, setSelectedKey] = useState('');
+  const [focusRequest, setFocusRequest] = useState(null);
   const [refreshKey, setRefreshKey] = useState(0);
   const [loadError, setLoadError] = useState(false);
 
@@ -239,6 +263,7 @@ function LandingPage() {
             <img src="/cswdo_logo.png" alt="" />
             <span><strong>CSWDO <span>Lucena City</span></strong><small>City Social Welfare & Development Office</small></span>
           </Link>
+          <ThemeToggle />
           <nav className="lp-nav" aria-label="Main navigation">
             <a href="#public-map">Coverage map</a>
             <a href="#data-flow">About the data</a>
@@ -292,12 +317,12 @@ function LandingPage() {
                   {[...rows].sort((a, b) => a.barangay.localeCompare(b.barangay)).map(row => <option key={row.key} value={row.key}>{row.barangay}</option>)}
                 </select>
               </label>
-              <button type="button" disabled={loading} onClick={() => setRefreshKey(key => key + 1)} className="lp-refresh"><Icon name="refresh" />{loading ? 'Refreshing?' : 'Refresh data'}</button>
+              <button type="button" disabled={loading} onClick={refreshData(() => setRefreshKey(key => key + 1))} className="lp-refresh"><Icon name="refresh" />{loading ? 'Refreshing?' : 'Refresh data'}</button>
             </div>
             {loadError && <div className="lp-error" role="status">Could not refresh data. Please try again.{publicRows.length > 0 && ' Previously loaded data is shown below.'}</div>}
             <div className="lp-map-grid">
               <div className="lp-map-canvas" aria-label="Lucena barangay coverage map">
-                <PublicBarangayMap rows={rows} selectedKey={selectedBarangay?.key || ''} onSelect={setSelectedKey} />
+                <PublicBarangayMap rows={rows} selectedKey={selectedBarangay?.key || ''} onSelect={setSelectedKey} focusRequest={focusRequest} />
               </div>
               <aside className="lp-barangay-panel" aria-label="Selected barangay details" aria-live="polite">
                 <p className="lp-eyebrow">BARANGAY SNAPSHOT</p>
@@ -313,13 +338,14 @@ function LandingPage() {
                 <div className="lp-centers">
                   <h4>Centers in this barangay <span>{selectedBarangay?.locations?.length || 0}</span></h4>
                   <div className="lp-center-list">
-                    {(selectedBarangay?.locations || []).map(cdc => <div key={cdc.id} className="lp-center"><Icon name="home" /><div><strong>{cdc.name}</strong><p>{cdc.address || 'Address not recorded'}</p><small>Recorded capacity: {formatNumber(cdc.capacity)}</small></div></div>)}
+                    {(selectedBarangay?.locations || []).map(cdc => <button type="button" key={cdc.id} className="lp-center lp-center-button" disabled={cdc.lat == null || cdc.lng == null || !Number.isFinite(Number(cdc.lat)) || !Number.isFinite(Number(cdc.lng))} onClick={() => setFocusRequest({ id: cdc.id })} aria-label={`Show ${cdc.name} on map`}><Icon name="home" /><div><strong>{cdc.name}</strong><p>{cdc.address || 'Address not recorded'}</p><small>Recorded capacity: {formatNumber(cdc.capacity)} · Show on map</small></div></button>)}
                     {!selectedBarangay?.locations?.length && <p className="lp-empty">No CDC registered in this barangay.</p>}
                   </div>
                 </div>
               </aside>
             </div>
             <div className="lp-legend" aria-label="Map legend">
+              <span>Numbered circles group nearby CDCs. Select a center from the list to open it directly.</span>
               <span className="lp-legend-title">ENROLLMENT COVERAGE</span>
               <Legend color="#be123c" label="Low" /><Legend color="#d97706" label="Needs attention" /><Legend color="#0f766e" label="Higher" /><Legend color="#d8e0ea" label="No validated data" /><Legend color="#1d4ed8" label="CDC location" />
             </div>

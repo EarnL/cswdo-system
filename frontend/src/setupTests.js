@@ -7,6 +7,15 @@ import { TextDecoder, TextEncoder } from 'util';
 
 global.TextEncoder = TextEncoder;
 global.TextDecoder = TextDecoder;
+global.ResizeObserver = class { observe() {} disconnect() {} };
+
+// Map engine interactions are covered with real Leaflet in cdcClusters.test.js.
+// Ordinary page tests keep the same lightweight map boundary as react-leaflet.
+jest.mock('./components/CdcMarkerCluster', () => ({
+  __esModule: true,
+  default: ({ children }) => children,
+  CdcMapMarker: ({ children }) => children,
+}));
 
 // Component tests mock the API boundary, rather than Axios methods that the
 // request-coalescing wrapper replaces during module initialization.
@@ -56,6 +65,8 @@ jest.mock('react-leaflet', () => {
     Popup: passthrough,
     TileLayer: () => <div />,
     useMap: () => ({
+      getContainer: () => global.document.createElement('div'),
+      invalidateSize: jest.fn(),
       fitBounds: jest.fn(),
       flyTo: jest.fn(),
       setMaxBounds: jest.fn(),

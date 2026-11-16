@@ -37,12 +37,15 @@ def clear_media_session(request):
 def can_read_file(user, obj):
     if user.role in ('admin', 'staff'):
         return True
+    label = obj._meta.model_name
+    # Do not expose private child/report uploads through a less restrictive file URL.
+    if label in ('report', 'reportdraft', 'specialneedsassessment') and user.role != 'cdw':
+        return False
     cdc = getattr(obj, 'cdc', None)
     if cdc:
         if user.role == 'cdw':
             return cdc.assigned_cdw_id == user.pk
         return user.role in ('cho', 'planning', 'city_planning')
-    label = obj._meta.model_name
     if label == 'user':
         return True  # Profile pictures are already part of authenticated user displays.
     if label == 'curriculumguide':

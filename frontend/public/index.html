@@ -5,6 +5,12 @@
     <link rel="icon" type="image/png" href="%PUBLIC_URL%/cswdo_logo.png" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#0f2a6b" />
+    <script>
+      try {
+        var owner = localStorage.getItem('access') ? localStorage.getItem('username') || 'guest' : 'guest';
+        document.documentElement.dataset.theme = localStorage.getItem('cswdo:theme:' + owner) === 'dark' ? 'dark' : 'light';
+      } catch (e) { document.documentElement.dataset.theme = 'light'; }
+    </script>
     <meta
       name="description"
       content="CSWDO Lucena City Decision Support System"

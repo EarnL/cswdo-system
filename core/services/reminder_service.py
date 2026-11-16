@@ -5,6 +5,7 @@ from django.utils import timezone
 
 from core.models import CDC, Report
 from core.report_definitions import QUARTERLY_REPORT_DEFINITIONS
+from core.services.report_policy_service import report_deadline
 
 
 class ReminderService:
@@ -12,12 +13,7 @@ class ReminderService:
 
     @classmethod
     def get_due_date(cls, year, quarter):
-        due_month = quarter * 3 + 1
-        due_year = year
-        if due_month > 12:
-            due_month = 1
-            due_year += 1
-        return date(due_year, due_month, 15)
+        return report_deadline(year, quarter=quarter)
 
     @classmethod
     def get_previous_period(cls, reference_date=None):

@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import api from '../api';
+import ThemeToggle from '../components/ThemeProvider';
 import { LoadingSpinner } from '../components/LoadingState';
 
 function Login() {
@@ -40,6 +41,7 @@ function Login() {
       localStorage.setItem('refresh', res.data.refresh);
       localStorage.setItem('role', res.data.role);
       localStorage.setItem('username', res.data.username || username);
+      window.dispatchEvent(new Event('cswdo-account-change'));
 
       if (res.data.role === 'cdw' && res.data.selected_barangay) {
         localStorage.setItem('selected_barangay_id', res.data.selected_barangay.id);
@@ -75,12 +77,12 @@ function Login() {
       <div className="login-civic-band" />
 
       <main className="relative z-10 mx-auto grid min-h-screen w-full max-w-6xl items-center gap-0 px-4 py-5 sm:px-6 lg:grid-cols-[0.95fr_1.05fr] lg:px-8">
-        <section className="login-reveal relative overflow-hidden rounded-t-xl border border-[#c8d8e8] bg-[#0f4b94] shadow-[0_28px_90px_-50px_rgba(15,23,42,0.75)] lg:min-h-[620px] lg:rounded-l-xl lg:rounded-r-none">
+        <section className="login-reveal relative overflow-hidden rounded-t-xl border border-[#c8d8e8] bg-[#0f4b94] shadow-[0_28px_90px_-50px_rgba(15,23,42,0.75)] lg:min-h-[540px] lg:rounded-l-xl lg:rounded-r-none">
           <div className="login-panel-grid opacity-30" />
           <div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_28%,rgba(255,255,255,0.22),transparent_32%),linear-gradient(145deg,#155fa8_0%,#0f4b94_46%,#073766_100%)]" />
           <div className="absolute inset-x-0 top-0 h-1 bg-[#7bb8e8]" />
 
-          <div className="relative flex min-h-[360px] flex-col justify-between p-6 text-white sm:p-8 lg:min-h-[620px] lg:p-10">
+          <div className="relative flex min-h-[360px] flex-col justify-between p-6 text-white sm:p-8 lg:min-h-[540px] lg:p-10">
             <div className="flex items-center gap-3 border-b border-white/15 pb-5">
               <div className="flex h-14 w-14 items-center justify-center rounded-lg bg-white p-2 shadow-lg">
                 <img src="/cswdo_logo.png" alt="CSWDO Lucena City logo" className="h-full w-full object-contain" />
@@ -113,8 +115,9 @@ function Login() {
           </div>
         </section>
 
-        <section className="login-reveal login-reveal-delay rounded-b-xl border border-[#d8e5f1] bg-white/96 p-5 shadow-[0_28px_80px_-48px_rgba(15,23,42,0.55)] backdrop-blur lg:min-h-[620px] lg:rounded-l-none lg:rounded-r-xl sm:p-8">
-          <div className="mx-auto max-w-md">
+        <section className="login-reveal login-reveal-delay flex flex-col justify-center rounded-b-xl border border-[#d8e5f1] bg-white/96 p-5 shadow-[0_28px_80px_-48px_rgba(15,23,42,0.55)] backdrop-blur lg:min-h-[540px] lg:rounded-l-none lg:rounded-r-xl sm:p-8">
+          <div className="mx-auto w-full max-w-md">
+            <div className="mb-5 flex justify-end"><ThemeToggle /></div>
             <div className="mb-6 border-b border-slate-200 pb-6">
               <div className="mb-5 flex items-center justify-between gap-4">
                 <div className="flex items-center gap-3">
@@ -186,17 +189,6 @@ function Login() {
                 )}
               </button>
             </form>
-
-            <div className="mt-6 grid gap-3 sm:grid-cols-2">
-              <div className="rounded-lg border border-slate-200 bg-slate-50 p-4">
-                <p className="text-xs font-bold uppercase tracking-wide text-slate-500">Office</p>
-                <p className="mt-1 text-sm font-black text-slate-900">CSWDO Admin</p>
-              </div>
-              <div className="rounded-lg border border-slate-200 bg-slate-50 p-4">
-                <p className="text-xs font-bold uppercase tracking-wide text-slate-500">Access</p>
-                <p className="mt-1 text-sm font-black text-slate-900">Role-based</p>
-              </div>
-            </div>
 
             <p className="mt-5 text-center text-sm text-slate-500">
               Accounts are issued only for verified LGU staff.

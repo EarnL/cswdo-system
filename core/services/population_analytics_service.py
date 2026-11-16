@@ -8,7 +8,7 @@ except ImportError:
 import csv
 import io
 import re
-from datetime import datetime
+from datetime import date, datetime
 
 from core.models import PopulationDataSubmission
 
@@ -81,7 +81,7 @@ class PopulationAnalyticsService:
                 .to_dict(orient='records')
             )
 
-            return {
+            preview = {
                 'valid': True,
                 'row_count': int(len(dataframe)),
                 'column_count': int(len(original_columns)),
@@ -90,6 +90,7 @@ class PopulationAnalyticsService:
                 'missing_required_columns': missing_required,
                 'preview_rows': sample_rows,
             }
+            return PopulationAnalyticsService._validate_preview(preview, dataframe.fillna('').to_dict(orient='records'))
         except Exception as exc:
             return {
                 'valid': False,
@@ -125,7 +126,7 @@ class PopulationAnalyticsService:
             if column not in canonical_columns
         ]
 
-        return {
+        preview = {
             'valid': True,
             'row_count': len(rows),
             'column_count': len(original_columns),
@@ -134,6 +135,61 @@ class PopulationAnalyticsService:
             'missing_required_columns': missing_required,
             'preview_rows': rows[:5],
         }
+        return PopulationAnalyticsService._validate_preview(preview, rows)
+
+    @staticmethod
+    def _validate_preview(preview, rows):
+        """Validate the complete file before storage; errors refer to spreadsheet rows."""
+        from core.models import Barangay
+        from core.models.population_request import request_today
+        from core.services.data_integration_service import DataIntegrationService
+
+        aliases = {PopulationAnalyticsService._normalize_column_name(alias): canonical
+                   for canonical, names in PopulationAnalyticsService.COLUMN_ALIASES.items() for alias in names}
+        headers = [aliases.get(PopulationAnalyticsService._normalize_column_name(name),
+                               PopulationAnalyticsService._normalize_column_name(name))
+                   for name in preview['detected_columns']]
+        preview['normalized_columns'] = headers
+        preview['missing_required_columns'] = [key for key in ['name', 'date_of_birth', 'gender', 'barangay', 'guardian_name'] if key not in headers]
+        if preview['missing_required_columns']:
+            return preview
+        if len(headers) != len(set(headers)):
+            return {**preview, 'valid': False, 'error': 'Multiple columns map to the same field. Keep one name, birth date, sex, barangay and guardian column.'}
+        normalize = DataIntegrationService._normalize_name
+        barangays = {normalize(name) for name in Barangay.objects.values_list('name', flat=True)}
+        seen, errors, error_count = {}, [], 0
+        today = request_today()
+        for row_number, row in enumerate(rows, 2):
+            data = {key: value for key, value in zip(headers, row.values())}
+            problems = {}
+            for key in ('name', 'date_of_birth', 'gender', 'barangay', 'guardian_name'):
+                if not str(data.get(key, '')).strip():
+                    problems[key] = 'Required value is missing.'
+            dob = DataIntegrationService._parse_date(data.get('date_of_birth'))
+            if not isinstance(dob, date) or dob > today:
+                problems['date_of_birth'] = 'Use a valid birth date that is not in the future (YYYY-MM-DD recommended).'
+            raw_barangay = normalize(data.get('barangay', ''))
+            resolved_barangay = DataIntegrationService.BARANGAY_ALIASES.get(raw_barangay, raw_barangay)
+            if resolved_barangay not in barangays:
+                problems['barangay'] = 'Barangay is not registered in the system.'
+            gender = str(data.get('gender', '')).strip().casefold()
+            if gender not in ('m', 'male', 'lalaki', 'f', 'female', 'babae', 'unspecified'):
+                problems['gender'] = 'Use Male, Female, or Unspecified.'
+            identity = (normalize(data.get('name', '')), dob, resolved_barangay)
+            if dob and identity[0]:
+                if identity in seen:
+                    problems['name'] = f'Duplicate child identity; first appears on row {seen[identity]}.'
+                else:
+                    seen[identity] = row_number
+            if problems:
+                error_count += 1
+                if len(errors) < 50:
+                    errors.append({'row': row_number, 'fields': problems})
+        if error_count:
+            preview.update(valid=False, row_errors=errors, invalid_row_count=error_count,
+                           error=f'{error_count} row(s) need correction. ' +
+                           ' '.join(f'Row {row["row"]}: ' + '; '.join(f'{key}: {value}' for key, value in row['fields'].items()) for row in errors[:3]))
+        return preview
 
     @staticmethod
     def analyze_population_data(submission: PopulationDataSubmission) -> dict:

@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import api from '../api';
+import { refreshData } from '../dataCache';
 import AppIcon from '../components/AppIcon';
 import { useNotifications } from '../components/NotificationContext';
 
@@ -192,7 +193,7 @@ export default function PopulationRequestsPage({ role = 'cho', mode = 'requests'
       {requestId ? <Link to={base} className="lgu-button-secondary">All requests</Link> : cswdo ? <button onClick={() => setCreating(!creating)} className="lgu-button-primary"><AppIcon name="registration" className="mr-2 h-4 w-4" />New data request</button> : mode === 'dashboard' ? <Link to={base} className="lgu-button-primary">View data requests</Link> : null}
     </header>
     {message && <p role="status" className="lgu-alert-success">{message}</p>}
-    {error && <div role="alert" className="lgu-alert-error">{error} <button onClick={load} className="ml-2 font-semibold underline">Try again</button></div>}
+    {error && <div role="alert" className="lgu-alert-error">{error} <button onClick={refreshData(load)} className="ml-2 font-semibold underline">Try again</button></div>}
     {creating && <RequestForm onClose={() => setCreating(false)} onCreated={async (id) => { setCreating(false); await saved(id ? 'Request sent. CHO has been notified.' : 'Recurring schedule created.'); if (id) navigate(`${base}/${id}`); }} />}
     {loading ? <p role="status" className="lgu-card text-sm text-slate-600">Loading population requests…</p> : requestId ? selected ? <>
       <section className="lgu-card p-5 sm:p-6"><div className="flex flex-wrap justify-between gap-3"><div><p className="text-xs text-slate-500">Request #{selected.id} · Requested {dateLabel(selected.created_at)}</p><h2 className="mt-1 text-xl font-semibold text-brand-navy">{selected.title}</h2></div><Badge item={selected} /></div>
@@ -217,7 +218,7 @@ export default function PopulationRequestsPage({ role = 'cho', mode = 'requests'
         </div>
       </>}
 
-      <section id="cho-request-results" className="scroll-mt-28 overflow-hidden rounded-xl border border-brand-border bg-white">{role === 'cho' && <div className="flex flex-wrap items-center justify-between gap-2 border-b border-brand-border px-5 py-4"><h2 className="font-semibold text-brand-navy">{mode === 'dashboard' ? 'Recent requests' : mode === 'submissions' ? 'Submitted files' : 'All requests'}</h2><span className="text-xs text-slate-500">{filtered.length} results</span></div>}<div className="flex flex-wrap items-end gap-3 border-b border-brand-border p-4"><div className="min-w-48 flex-1"><Field label="Find a request"><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search title or reporting year" className={inputClass} /></Field></div><Field label="Progress"><select value={filter} onChange={(event) => setFilter(event.target.value)} className={inputClass}><option value="all">All statuses</option>{Object.entries(labels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></Field><button onClick={load} className="lgu-button-secondary">Refresh</button></div>
+      <section id="cho-request-results" className="scroll-mt-28 overflow-hidden rounded-xl border border-brand-border bg-white">{role === 'cho' && <div className="flex flex-wrap items-center justify-between gap-2 border-b border-brand-border px-5 py-4"><h2 className="font-semibold text-brand-navy">{mode === 'dashboard' ? 'Recent requests' : mode === 'submissions' ? 'Submitted files' : 'All requests'}</h2><span className="text-xs text-slate-500">{filtered.length} results</span></div>}<div className="flex flex-wrap items-end gap-3 border-b border-brand-border p-4"><div className="min-w-48 flex-1"><Field label="Find a request"><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search title or reporting year" className={inputClass} /></Field></div><Field label="Progress"><select value={filter} onChange={(event) => setFilter(event.target.value)} className={inputClass}><option value="all">All statuses</option>{Object.entries(labels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></Field><button onClick={refreshData(load)} className="lgu-button-secondary">Refresh</button></div>
         {filtered.length ? list(mode === 'dashboard' ? filtered.slice(0, 5) : filtered) : <div className="p-8 text-center"><p className="font-medium text-brand-navy">{items.length ? 'No matching requests' : 'No data requests yet'}</p><p className="mt-2 text-sm text-slate-500">{cswdo ? 'Create a request when updated population data is needed.' : 'Population data requests appear here with instructions and a deadline.'}</p></div>}
       </section>
       {mode === 'dashboard' && filtered.length > 5 && <Link to={`${base}${filter !== 'all' ? `?status=${filter}` : ''}`} className="lgu-button-secondary">View all {filtered.length} requests</Link>}

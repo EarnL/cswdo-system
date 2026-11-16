@@ -195,149 +195,15 @@ class CDCViewSet(viewsets.ModelViewSet):
 
     @action(detail=True, methods=['post'], permission_classes=[PlanningReadOnlyAuthenticated])
     def accredit(self, request, pk=None):
-        """Accredit a CDC - only administrators can finalize accreditation"""
-        cdc = self.get_object()
-        user = request.user
-
-        if user.role != 'admin':
-            return Response(
-                {'error': 'Only administrators can accredit CDCs'},
-                status=status.HTTP_403_FORBIDDEN
-            )
-
-        accreditation_status = request.data.get('status')
-        license_number = request.data.get('license_number')
-        license_expiry_date = request.data.get('license_expiry_date')
-        notes = request.data.get('notes', '')
-        today = timezone.localdate()
-
-        if accreditation_status not in ['accredited', 'rejected']:
-            return Response(
-                {'error': 'Invalid accreditation status'},
-                status=status.HTTP_400_BAD_REQUEST
-            )
-
-        parsed_expiry_date = None
-        if license_expiry_date:
-            try:
-                parsed_expiry_date = date.fromisoformat(license_expiry_date)
-            except ValueError:
-                return Response(
-                    {'error': 'license_expiry_date must be in YYYY-MM-DD format'},
-                    status=status.HTTP_400_BAD_REQUEST
-                )
-
-        tracked_fields = [
-            'accreditation_status',
-            'is_accredited',
-            'accreditation_date',
-            'accredited_by',
-            'accreditation_notes',
-            'license_number',
-            'license_expiry_date',
-        ]
-        before_values = self._capture_field_values(cdc, tracked_fields)
-
-        # Update CDC accreditation
-        cdc.accreditation_status = accreditation_status
-        cdc.is_accredited = (accreditation_status == 'accredited')
-        cdc.accreditation_date = today
-        cdc.accredited_by = user
-        cdc.accreditation_notes = notes
-
-        if accreditation_status == 'accredited':
-            cdc.license_number = license_number
-            cdc.license_expiry_date = parsed_expiry_date
-        else:
-            cdc.license_number = cdc.license_number or ''
-        cdc.save()
-        field_changes = self._build_field_changes(before_values, cdc, tracked_fields)
-
-        permit_type = 'renewal' if cdc.permit_records.exists() else 'initial'
-        if accreditation_status == 'accredited':
-            PermitRecord.objects.create(
-                cdc=cdc,
-                application_date=today,
-                permit_type=permit_type,
-                status='issued',
-                issued_on=today,
-                expires_on=parsed_expiry_date,
-                is_temporary=False,
-                notes=notes,
-                issued_by=user,
-            )
-            if license_number:
-                AuthorityDocument.objects.create(
-                    cdc=cdc,
-                    document_type='authority_to_operate',
-                    title='Authority to Operate',
-                    document_number=license_number,
-                    issued_on=today,
-                    expires_on=parsed_expiry_date,
-                    notes=notes,
-                    verified_by=user,
-                )
-        else:
-            PermitRecord.objects.create(
-                cdc=cdc,
-                application_date=today,
-                permit_type=permit_type,
-                status='rejected',
-                is_temporary=False,
-                notes=notes,
-                issued_by=user,
-            )
-
-        self._log_cdc_activity(
-            cdc=cdc,
-            actor=user,
-            action=accreditation_status,
-            summary=f"CDC accreditation marked as {accreditation_status}.",
-            field_changes=field_changes,
-        )
-
-        serializer = self.get_serializer(cdc)
-        return Response(serializer.data)
+        """Retained URL: authorization must use the evaluated request workflow."""
+        if request.user.role != 'admin':
+            return Response({'error': 'Only CSWDO Admin can issue accreditation decisions.'}, status=403)
+        return Response({'error': 'Use the accreditation request admin-decision action after Staff evaluation. Direct grant issuance is disabled.'}, status=405)
 
     @action(detail=True, methods=['post'], permission_classes=[PlanningReadOnlyAuthenticated])
     def request_accreditation(self, request, pk=None):
-        """Request accreditation for a CDC - CDW can request this"""
-        cdc = self.get_object()
-        user = request.user
-
-        # Check if user is the assigned CDW for this CDC
-        if cdc.assigned_cdw != user:
-            return Response(
-                {'error': 'Only the assigned CDW can request accreditation'},
-                status=status.HTTP_403_FORBIDDEN
-            )
-
-        notes = request.data.get('notes', '')
-
-        # Update status to under review
-        tracked_fields = ['accreditation_status', 'accreditation_notes']
-        before_values = self._capture_field_values(cdc, tracked_fields)
-        cdc.accreditation_status = 'under_review'
-        cdc.accreditation_notes = notes
-        cdc.save()
-        PermitRecord.objects.create(
-            cdc=cdc,
-            application_date=timezone.localdate(),
-            permit_type='renewal' if cdc.permit_records.exists() else 'initial',
-            status='pending_review',
-            notes=notes,
-        )
-        field_changes = self._build_field_changes(before_values, cdc, tracked_fields)
-        self._log_cdc_activity(
-            cdc=cdc,
-            actor=user,
-            action='accreditation_requested',
-            summary='CDC accreditation review requested.',
-            field_changes=field_changes,
-        )
-
-        serializer = self.get_serializer(cdc)
-        return Response(serializer.data)
+        """Retained URL: preparation and duplicate checks live in the request API."""
+        return Response({'error': 'Submit through /api/accreditation-requests/ after completing pre-opening preparation.'}, status=405)
 
     @action(detail=False, methods=['get'])
     def pending_accreditation(self, request):

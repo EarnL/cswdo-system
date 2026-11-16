@@ -34,3 +34,19 @@ class OfficeAnalyticsPermission(PlanningReadOnlyAuthenticated):
     """City-wide internal analysis is not part of the assigned-center portal."""
     def has_permission(self, request, view):
         return super().has_permission(request, view) and request.user.role != 'cdw'
+
+
+class OperationalRecordPermission(PlanningReadOnlyAuthenticated):
+    """Known office roles only; Planning may monitor but cannot modify care records."""
+
+    def has_permission(self, request, view):
+        return super().has_permission(request, view) and request.user.role in (
+            'admin', 'staff', 'cdw', 'cho', 'planning', 'city_planning',
+        )
+
+
+class ChildReportPermission(OperationalRecordPermission):
+    """Detailed assessment and report workspaces are CSWDO/CDW only."""
+
+    def has_permission(self, request, view):
+        return super().has_permission(request, view) and request.user.role in ('admin', 'staff', 'cdw')

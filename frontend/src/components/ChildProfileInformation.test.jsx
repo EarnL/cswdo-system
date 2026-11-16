@@ -21,7 +21,7 @@ test('shows existing fields and neutral missing data without unauthorized action
   expect(screen.getByText('Keep existing follow-up')).toBeTruthy();
   expect(screen.getByText('0')).toBeTruthy();
   expect(screen.getAllByText('Not recorded').length).toBeGreaterThan(0);
-  expect(within(screen.getByRole('region', { name: 'Child profile summary' })).getByText(/\d+ years, \d+ months?/)).toBeTruthy();
+  expect(within(screen.getByRole('region', { name: 'Child profile summary' })).getByText(/\d+ years? old \/ \d+ months? old/)).toBeTruthy();
   expect(screen.getByRole('link', { name: /Back to Records/ }).getAttribute('href')).toBe('/cdw/students?group=female');
 });
 test('sends only changed fields and retains the editor on server validation errors', async () => {

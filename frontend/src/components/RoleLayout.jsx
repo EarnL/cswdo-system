@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Outlet, useLocation } from 'react-router-dom';
 import Sidebar from './Sidebar';
+import ThemeToggle from './ThemeProvider';
 import LogoutButton from './LogoutButton';
 import NotificationBell from './NotificationBell';
 import HeaderProfileChip from './HeaderProfileChip';
@@ -95,7 +96,7 @@ function RoleLayout({ role, children }) {
     let mounted = true;
     async function loadGrantStatus() {
       try {
-        const response = await api.get('/cdcs/', { params: { assigned_to_me: true } });
+        const response = await api.get('/cdcs/', { params: { assigned_to_me: true }, cache: false });
         const assignedCdc = Array.isArray(response.data) ? response.data[0] : null;
         if (mounted) setCdwGrantReady(Boolean(assignedCdc?.has_valid_grant_to_operate));
       } catch (error) {
@@ -148,6 +149,7 @@ function RoleLayout({ role, children }) {
               </div>
             </div>
             <div className="flex shrink-0 items-center gap-3">
+              <ThemeToggle />
               <NotificationBell />
               <div className="hidden items-center gap-3 sm:flex">
                 <HeaderProfileChip

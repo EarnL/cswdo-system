@@ -81,7 +81,8 @@ def submit_response(item_id, user, uploaded_file, notes=''):
     preview = PopulationAnalyticsService.preview_upload_file(uploaded_file)
     uploaded_file.seek(0)
     if not preview.get('valid') or preview.get('missing_required_columns'):
-        raise ValidationError({'data_file': preview.get('error') or 'Missing required columns: ' + ', '.join(preview.get('missing_required_columns', []))})
+        raise ValidationError({'data_file': preview.get('error') or 'Missing required columns: ' + ', '.join(preview.get('missing_required_columns', [])),
+                               'row_errors': preview.get('row_errors', [])})
     payload = {'age_range': '0-5', 'age_coverage_label': 'Children aged 0-5', 'reporting_period_start': str(item.period_start), 'reporting_period_end': str(item.period_end), 'academic_year': item.academic_year.name}
     submission = PopulationDataSubmission.objects.filter(data_request=item).first()
     revised = submission is not None

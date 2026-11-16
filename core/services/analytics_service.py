@@ -16,7 +16,8 @@ def compute_performance_score(cdc: CDC) -> Performance:
         on_time_score = 0
         completeness_score = 0
 
-    enrollment_rate = _bounded_percent((cdc.current_enrollment / cdc.max_capacity) * 100 if cdc.max_capacity else 0)
+    capacity = cdc.effective_capacity or cdc.max_capacity
+    enrollment_rate = _bounded_percent((cdc.current_enrollment / capacity) * 100 if capacity else 0)
     overall_score = (enrollment_rate * 0.4) + (on_time_score * 0.3) + (completeness_score * 0.3)
 
     if overall_score >= 90:

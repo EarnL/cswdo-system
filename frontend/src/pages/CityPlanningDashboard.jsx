@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import api from '../api';
+import { refreshData } from '../dataCache';
 import AppIcon from '../components/AppIcon';
 import { LoadingSpinner, LoadingState } from '../components/LoadingState';
 
@@ -289,7 +290,7 @@ function CityPlanningDashboard() {
               <p className="text-xs font-bold uppercase tracking-[0.18em] text-brand-navy">City Planning Review</p>
               <h2 className="mt-1 text-2xl font-black text-slate-950">Population Submissions</h2>
             </div>
-            <button type="button" onClick={fetchFiles} className="lgu-button-secondary w-fit">
+            <button type="button" onClick={refreshData(fetchFiles)} className="lgu-button-secondary w-fit">
               Refresh
             </button>
           </div>

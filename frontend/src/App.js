@@ -1,5 +1,6 @@
 import React from 'react';
 import GlobalLoadingIndicator from './components/GlobalLoadingIndicator';
+import { ThemeProvider } from './components/ThemeProvider';
 import { BrowserRouter, Navigate, Routes, Route, useLocation } from 'react-router-dom';
 
 import Login from './pages/Login';
@@ -71,6 +72,7 @@ function App() {
 
   return (
     <BrowserRouter>
+      <ThemeProvider>
       <GlobalLoadingIndicator />
       <Routes>
 
@@ -389,6 +391,7 @@ function App() {
         />
 
       </Routes>
+      </ThemeProvider>
     </BrowserRouter>
   );
 }

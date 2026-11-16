@@ -4,7 +4,6 @@ import { Link } from 'react-router-dom';
 import {
   GeoJSON,
   MapContainer,
-  Marker,
   Pane,
   Popup,
   TileLayer,
@@ -13,8 +12,10 @@ import {
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import api from '../api';
+import { refreshData } from '../dataCache';
 import AppIcon from './AppIcon';
 import PopulationBasisNotice from './PopulationBasisNotice';
+import CdcMarkerCluster, { CdcMapMarker } from './CdcMarkerCluster';
 import { capacityStatus, capacityVisual, centerCount, underservedReasons, ratioVisual, objectiveVisual, objectiveLegends } from './mapObjectives';
 import lucenaBarangays from '../data/lucenaBarangays_simplified.json';
 import { LoadingState } from './LoadingState';
@@ -162,8 +163,8 @@ const getFirstNumber = (...values) => {
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 
 const formatNumber = (value) => Number(value || 0).toLocaleString();
-const formatPercent = (value) => `${clamp(toNumber(value), 0, 100).toFixed(1)}%`;
-const formatRatio = (value) => (value === null || value === undefined ? 'No teacher data' : `1 : ${toNumber(value).toFixed(1)}`);
+const formatPercent = (value) => `${clamp(toNumber(value), 0, 100).toFixed(0)}%`;
+const formatRatio = (value) => (value === null || value === undefined ? 'No teacher data' : `1 : ${toNumber(value).toFixed(0)}`);
 
 const formatDate = (value) => {
   if (!value) return 'Not recorded';
@@ -336,7 +337,7 @@ const FitToData = () => {
 
     const fitCityOnce = () => {
       if (fittedRef.current) return;
-      map.fitBounds(bounds, { padding: [24, 24], animate: false });
+      map.fitBounds(bounds, { padding: [28, 28], maxZoom: 13, animate: false });
       fittedRef.current = true;
     };
 
@@ -376,6 +377,7 @@ const HeatmapMap = ({ expanded = false, exitHref = '', dashboard = false }) => {
   const [loading, setLoading] = useState(true);
   const [selectedStatus, setSelectedStatus] = useState('all');
   const [selectedId, setSelectedId] = useState(null);
+  const [focusRequest, setFocusRequest] = useState(null);
   const [viewMode, setViewMode] = useState('population');
   const [barangaySearch, setBarangaySearch] = useState('');
   const [detailsOpen, setDetailsOpen] = useState(false);
@@ -654,11 +656,11 @@ const HeatmapMap = ({ expanded = false, exitHref = '', dashboard = false }) => {
     const visual = getVisualStyle(row);
     const isActive = selectedId && row?.key === selectedId;
     const value = toNumber(visual.value);
-    const opacity = clamp((value / 100) * 0.34 + 0.12, 0.12, 0.48);
+    const opacity = clamp((value / 100) * 0.28 + 0.1, 0.1, 0.4);
 
     return {
       fillColor: visual.marker,
-      fillOpacity: isActive ? Math.min(opacity + 0.16, 0.62) : opacity,
+      fillOpacity: isActive ? Math.min(opacity + 0.12, 0.52) : opacity,
       color: isActive ? '#0369a1' : '#94a3b8',
       weight: isActive ? 2.5 : 1,
       opacity: isActive ? 1 : 0.96,
@@ -689,7 +691,7 @@ const HeatmapMap = ({ expanded = false, exitHref = '', dashboard = false }) => {
         center={DEFAULT_CENTER}
         zoom={12}
         zoomSnap={0.25}
-        maxZoom={15}
+        maxZoom={18}
         style={{ height: '100%', minHeight, width: '100%', background: '#dbeafe' }}
         scrollWheelZoom
       >
@@ -730,6 +732,7 @@ const HeatmapMap = ({ expanded = false, exitHref = '', dashboard = false }) => {
         }}
       />
 
+      <CdcMarkerCluster focusRequest={focusRequest}>
       {mappedCdcs.map((cdc) => {
         const visual = viewMode === 'utilization' ? capacityVisual(cdc) : viewMode === 'ratio' ? ratioVisual(cdc.enrollment, cdc.teacher_count) : getVisualStyle(barangayByKey.get(normalizeBarangayKey(cdc.barangay)) || cdc);
         const statusStyle = getStatusStyle(cdc.status);
@@ -745,8 +748,10 @@ const HeatmapMap = ({ expanded = false, exitHref = '', dashboard = false }) => {
 
         return (
           <React.Fragment key={cdc.id}>
-            <Marker
-              position={[cdc.lat, cdc.lng]}
+            <CdcMapMarker
+              cdcId={cdc.id}
+              lat={cdc.lat}
+              lng={cdc.lng}
               title={cdc.name}
               alt={`CDC: ${cdc.name}`}
               icon={heatIcon}
@@ -763,10 +768,11 @@ const HeatmapMap = ({ expanded = false, exitHref = '', dashboard = false }) => {
                   {!isPlanningMonitor && <Link className="block font-semibold text-sky-700" to={`${cdcBaseHref}/${cdc.id}`}>View center details</Link>}
                 </div>
               </Popup>
-            </Marker>
+            </CdcMapMarker>
           </React.Fragment>
         );
       })}
+      </CdcMarkerCluster>
       </MapContainer>
 
 
@@ -796,7 +802,7 @@ const HeatmapMap = ({ expanded = false, exitHref = '', dashboard = false }) => {
             <div className="mt-2 flex flex-wrap gap-2 text-xs font-medium text-slate-600"><span className="rounded-full border border-slate-200 bg-white px-2.5 py-1">{publicBarangays[0]?.basis?.academic_year?.name || 'Current academic year'}</span><span className="rounded-full bg-blue-50 px-2.5 py-1 text-blue-700">Ages 3-4</span></div>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <button type="button" className={controlClass} onClick={() => setRefreshKey(key => key + 1)}><span className="inline-flex items-center gap-2"><AppIcon name="reports" className="h-4 w-4" />Refresh data</span></button>
+            <button type="button" className={controlClass} onClick={refreshData(() => setRefreshKey(key => key + 1))}><span className="inline-flex items-center gap-2"><AppIcon name="reports" className="h-4 w-4" />Refresh data</span></button>
             {focusBarangay && !detailsOpen && <button type="button" className={controlClass} onClick={() => setDetailsOpen(true)}>Barangay details</button>}
             {expanded && exitHref ? <Link className={controlClass} to={exitHref}>Back to dashboard</Link> :
               <button type="button" className={controlClass} onClick={() => { setFullScreen(!fullScreen); setDetailsOpen(false); setLegendOpen(false); }}>{fullScreen ? 'Exit full screen' : 'Expand map'}</button>}
@@ -841,7 +847,7 @@ const HeatmapMap = ({ expanded = false, exitHref = '', dashboard = false }) => {
         </div>}
       </header>
       <div className={`min-h-0 ${isExpanded ? 'flex-1 overflow-auto' : ''} grid ${detailsOpen && focusBarangay ? 'lg:grid-cols-[minmax(0,1fr)_340px]' : 'grid-cols-1'}`}>
-        <div className="min-w-0">{renderMapCanvas(isExpanded ? '100%' : dashboard ? '440px' : '620px', isExpanded ? '260px' : '340px')}</div>
+        <div className="min-w-0">{renderMapCanvas(isExpanded ? '100%' : dashboard ? 'clamp(480px, 65vh, 640px)' : 'clamp(520px, 78vh, 860px)', isExpanded ? '260px' : '420px')}</div>
         {detailsOpen && focusBarangay && <aside aria-label="Barangay details" className="max-h-[70vh] overflow-y-auto border-t border-slate-200 bg-slate-50 p-4 lg:border-l lg:border-t-0">
           <div className="flex items-start justify-between gap-3">
             <div><p className="text-xs font-medium text-slate-500">Barangay details</p><h3 className="mt-1 text-xl font-semibold text-slate-950">{focusBarangay.barangay}</h3></div>
@@ -876,10 +882,11 @@ const HeatmapMap = ({ expanded = false, exitHref = '', dashboard = false }) => {
           {viewMode === 'demand' && <div className="mt-3 space-y-2 text-sm">{underservedReasons(focusBarangay).map(reason => <p key={reason} className="rounded-lg bg-amber-50 px-3 py-2 text-amber-900">{reason}</p>)}<p className="text-xs leading-5 text-slate-500">Low recorded enrollment is a planning signal. Children may attend private or other services.</p></div>}
           {viewMode === 'ratio' && <p className="mt-3 text-xs leading-5 text-slate-500">Total enrollment at local centers divided by their recorded teachers. These monitoring bands are not compliance ratings. Session attendance and staffing assignments are not recorded.</p>}
           {viewMode === 'utilization' && <p className="mt-3 text-xs leading-5 text-slate-500">Capacity = slots per session x sessions per day. Each center is assessed separately; spare slots elsewhere do not offset an overloaded center.</p>}
-          <details className="mt-5 border-t border-slate-200 pt-4" open={['distribution', 'utilization', 'ratio'].includes(viewMode)} key={viewMode}>
+          <details className="mt-5 border-t border-slate-200 pt-4" open key={viewMode}>
             <summary className="cursor-pointer text-sm font-semibold text-slate-900">Centers ({centerCount(focusBarangay)})</summary>
             <div className="mt-3 space-y-2">{focusBarangay.centers.map(center => <div key={center.id} className="rounded-xl border border-slate-200 bg-white p-3 text-sm shadow-sm">
               {isPlanningMonitor ? <strong>{center.name}</strong> : <Link className="font-semibold text-sky-800 hover:underline" to={`${cdcBaseHref}/${center.id}`}>{center.name}</Link>}
+              <button type="button" className="mt-2 block rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold text-sky-800 hover:bg-sky-50 disabled:opacity-50" disabled={!center.hasLocation} onClick={() => { setSelectedStatus('all'); setFocusRequest({ id: center.id }); }} aria-label={`Show ${center.name} on map`}>{center.hasLocation ? 'Show on map' : 'Location not recorded'}</button>
               <p className="mt-1 text-xs text-slate-500">{center.enrollment} enrolled / {center.effective_capacity} slots</p>
               {viewMode === 'utilization' && <p className="mt-1 text-xs font-medium" style={{ color: capacityVisual(center).marker }}>{capacityVisual(center).label}{center.excess_children > 0 ? ` | ${center.excess_children} excess children` : ''}</p>}
               {viewMode === 'ratio' && <p className="mt-1 text-xs">Teacher : child {formatRatio(center.children_per_teacher)} | {center.teacher_count} teachers</p>}
@@ -890,6 +897,7 @@ const HeatmapMap = ({ expanded = false, exitHref = '', dashboard = false }) => {
         </aside>}
       </div>
       <footer className="shrink-0 border-t border-slate-200 bg-slate-50 px-4 py-3">
+        <p className="mb-2 text-xs text-slate-500">Numbered circles group nearby CDCs. Use Show on map in the barangay center list to open a CDC directly.</p>
         <div className="flex flex-wrap items-center justify-between gap-3"><span className="text-xs text-slate-500">Ages 3-4 | {publicBarangays[0]?.basis?.academic_year?.name || 'Current academic year'} | {mappedCdcs.length} mapped CDCs{missingLocations > 0 ? ` | ${missingLocations} locations need review` : ''}</span><button type="button" className={controlClass} aria-expanded={legendOpen} onClick={() => setLegendOpen(!legendOpen)}>{legendOpen ? 'Hide legend' : 'Show legend'}</button></div>
         {legendOpen && <div className="mt-2 flex flex-wrap gap-x-4 gap-y-2 pb-1" aria-label="Map legend">{legendEntries.map(item => <span key={item.key || item.label} className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-700"><span className="h-3 w-3 shrink-0 rounded-sm" style={{ backgroundColor: item.marker }} />{item.label.replace(/^(Green|Yellow|Orange|Red|Gray) - /, '')}</span>)}</div>}
         <details className="mt-2 text-xs text-slate-500"><summary className="cursor-pointer w-fit">Population data basis</summary><div className="mt-2"><PopulationBasisNotice rows={publicBarangays.map(row => row.basis).filter(Boolean)} /></div></details>

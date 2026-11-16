@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import api from '../api';
+import { refreshData } from '../dataCache';
 import { TableSkeleton } from '../components/LoadingState';
 
 const roleOptions = [
@@ -447,7 +448,7 @@ function UserManagementPage() {
               <option key={option.value} value={option.value}>{option.label}</option>
             ))}
           </select>
-          <button type="button" onClick={loadData} className="lgu-button-secondary">Refresh</button>
+          <button type="button" onClick={refreshData(loadData)} className="lgu-button-secondary">Refresh</button>
         </div>
       </section>
 

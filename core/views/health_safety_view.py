@@ -3,6 +3,7 @@ from rest_framework import status, viewsets
 from rest_framework.decorators import action
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
+from core.permissions import OperationalRecordPermission
 
 from core.models import ChildHealthRecord, ChildProtectionRecord, EmergencyReadiness, SafetyIncident
 from core.serializers import (
@@ -14,7 +15,7 @@ from core.serializers import (
 
 
 class HealthSafetyBaseViewSet(viewsets.ModelViewSet):
-    permission_classes = [IsAuthenticated]
+    permission_classes = [OperationalRecordPermission]
 
     def _can_access_cdc(self, user, cdc):
         if user.role in ['admin', 'staff', 'cho', 'planning', 'city_planning']:

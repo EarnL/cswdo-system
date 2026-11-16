@@ -3,7 +3,7 @@ from datetime import timedelta
 from django.test import TestCase, override_settings
 from django.core.files.uploadedfile import SimpleUploadedFile
 from rest_framework.test import APIClient
-from core.models import User, AcademicYear, PopulationDataRequest, PopulationDataSubmission, PopulationRequestSchedule, Notification
+from core.models import User, AcademicYear, Barangay, PopulationDataRequest, PopulationDataSubmission, PopulationRequestSchedule, Notification
 from core.models.population_request import request_today
 from core.services.population_request_service import process_schedules, process_reminders
 from core.services.notification_service import NotificationService
@@ -22,6 +22,7 @@ class PopulationRequestWorkflowTests(TestCase):
         self.other_cho = User.objects.create_user(username='other_cho', role='cho')
         self.year = AcademicYear.get_current()
         self.today = request_today()
+        Barangay.objects.create(name='Barangay 1', population_children_3_4=0)
 
     def login(self, role):
         self.client.force_authenticate(self.users[role])

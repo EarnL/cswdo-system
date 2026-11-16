@@ -2,6 +2,7 @@ from .cdc_access import AssignedCDCSerializer
 from rest_framework import serializers
 from core.models import Report
 from core.services.reminder_service import ReminderService
+from core.services.report_policy_service import report_deadline, submission_date
 
 class ReportSerializer(AssignedCDCSerializer):
     cdc_name = serializers.CharField(source='cdc.name', read_only=True)
@@ -32,6 +33,8 @@ class ReportSerializer(AssignedCDCSerializer):
             'staff_reviewed_on',
             'admin_reviewed_by',
             'admin_reviewed_on',
+            'is_complete',
+            'is_on_time',
         )
 
     def get_attachment_url(self, obj):
@@ -59,19 +62,38 @@ class ReportSerializer(AssignedCDCSerializer):
         return obj.pdf_attachment.name.split('/')[-1]
 
     def get_deadline_date(self, obj):
-        return ReminderService.get_due_date(obj.year, obj.quarter).isoformat()
+        due = self._deadline(obj)
+        return due.isoformat() if due else None
+
+    def _deadline(self, obj):
+        try:
+            return report_deadline(obj.year, obj.period_type, obj.month, obj.quarter)
+        except (ValueError, TypeError, OverflowError):
+            # Old malformed period metadata remains readable; new submissions validate it.
+            return None
+
+    def validate(self, attrs):
+        def value(key, default):
+            return attrs.get(key, getattr(self.instance, key, default))
+        try:
+            report_deadline(value('year', 0), value('period_type', 'quarterly'), value('month', 0), value('quarter', 0))
+        except (ValueError, TypeError, OverflowError):
+            raise serializers.ValidationError({'period_type': 'Select a valid year and reporting month or quarter.'})
+        return attrs
 
     def get_days_until_deadline(self, obj):
-        due_date = ReminderService.get_due_date(obj.year, obj.quarter)
-        submitted_date = obj.submitted_on.date() if obj.submitted_on else due_date
+        due_date = self._deadline(obj)
+        if due_date is None:
+            return None
+        submitted_date = submission_date(obj.submitted_on) if obj.submitted_on else due_date
         return (due_date - submitted_date).days
 
     def get_submission_status(self, obj):
         if obj.status:
             return obj.get_status_display()
 
-        due_date = ReminderService.get_due_date(obj.year, obj.quarter)
-        if obj.submitted_on and obj.submitted_on.date() > due_date:
+        due_date = self._deadline(obj)
+        if due_date and obj.submitted_on and submission_date(obj.submitted_on) > due_date:
             return 'Late'
         if obj.is_complete:
             return 'Complete'

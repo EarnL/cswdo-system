@@ -2,6 +2,7 @@ from django.utils import timezone
 from rest_framework import status, viewsets
 from rest_framework.decorators import action
 from rest_framework.response import Response
+from core.permissions import ChildReportPermission
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.parsers import MultiPartParser, FormParser, JSONParser
@@ -15,11 +16,12 @@ from core.services.grant_to_operate_service import GrantToOperateService
 from core.services.notification_service import NotificationService
 from core.services.report_file_service import ReportFileService
 from core.services.population_basis_service import working_year
+from core.services.report_policy_service import report_deadline, submission_date
 
 class ReportViewSet(viewsets.ModelViewSet):
     queryset = Report.objects.all()
     serializer_class = ReportSerializer
-    permission_classes = [IsAuthenticated]
+    permission_classes = [ChildReportPermission]
     parser_classes = [MultiPartParser, FormParser, JSONParser]
     CDC_REPORT_TYPES = ['cdc_monthly_report', 'cdc_quarterly_report', 'cdc_annual_report']
 
@@ -301,7 +303,9 @@ class ReportViewSet(viewsets.ModelViewSet):
         values = {'summary': summary or '', **self._center_report_values(serializer.validated_data)}
         if report_type in self.CDC_REPORT_TYPES and not serializer.validated_data.get('title'):
             title = f"{values['period_type'].title()} Center Report - {cdc.name} - {values['payload']['period']['label']}"
-        report = serializer.save(submitted_by=user, academic_year=academic_year, title=title, status='under_review', **values)
+        due = report_deadline(year, period_type, month, quarter)
+        report = serializer.save(submitted_by=user, academic_year=academic_year, title=title, status='under_review',
+            is_complete=False, is_on_time=submission_date(timezone.now()) <= due, **values)
 
         if get_quarterly_report_definition(report.report_type) or get_cdc_periodic_report_definition(report.report_type):
             ReportFileService.attach_generated_report_file(report)
@@ -374,7 +378,8 @@ class ReportViewSet(viewsets.ModelViewSet):
             cdc=cdc, academic_year=academic_year, report_type='cdc_annual_report',
             period_type='annual', month=0, quarter=4, year=year,
             submitted_by=request.user, title=title, summary=summary, payload=payload,
-            status='under_review', is_complete=True, is_on_time=True, review_remarks='',
+            status='under_review', is_complete=True,
+            is_on_time=submission_date(timezone.now()) <= report_deadline(year, 'annual'), review_remarks='',
         )
         created = True
         ReportFileService.attach_generated_report_file(report)

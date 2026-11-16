@@ -5,6 +5,7 @@ from core.models import ReportDraft
 
 
 class ReportDraftSerializer(AssignedCDCSerializer):
+    requires_operating_grant = True
     cdc_name = serializers.CharField(source='cdc.name', read_only=True)
     barangay_name = serializers.CharField(source='cdc.barangay.name', read_only=True)
     academic_year_name = serializers.CharField(source='academic_year.name', read_only=True, allow_null=True)

@@ -1,0 +1,17 @@
+.cdc-map-cluster {
+  border: 3px solid #fff;
+  border-radius: 50%;
+  background: #334155;
+  box-shadow: 0 2px 8px #0f172a55;
+  color: #fff;
+  display: grid;
+  place-items: center;
+  font: 700 14px/1 system-ui, sans-serif;
+}
+.cdc-map-cluster:focus-visible { outline: 3px solid #38bdf8; outline-offset: 3px; }
+.public-cdc-dot { background: #1d4ed8; border: 2px solid #fff; border-radius: 50%; box-shadow: 0 1px 4px #0f172a55; }
+.lp-center-button { width: 100%; min-height: 44px; padding: 8px; border: 1px solid var(--lp-line, #cbd5e1); border-radius: 8px; background: transparent; color: inherit; text-align: left; font: inherit; cursor: pointer; }
+.lp-center-button:hover { background: #eff6ff; }
+.lp-center-button:focus-visible { outline: 2px solid #0284c7; outline-offset: -2px; }
+.lp-center-button:disabled { cursor: default; opacity: .65; }
+[data-theme='dark'] .lp-center-button:hover { background: #1e293b; }

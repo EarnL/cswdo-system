@@ -28,6 +28,12 @@ from core.services.grant_to_operate_service import GrantToOperateService
 from core.services.data_integration_service import DataIntegrationService
 
 class CDCSerializer(serializers.ModelSerializer):
+    def validate(self, attrs):
+        for field in ('capacity_per_session', 'sessions_per_day', 'max_capacity'):
+            if field in attrs and attrs[field] <= 0:
+                raise serializers.ValidationError({field: 'Enter a number greater than zero.'})
+        return attrs
+
     def validate_assigned_cdw(self, worker):
         if worker is None:
             return worker
@@ -97,6 +103,8 @@ class CDCSerializer(serializers.ModelSerializer):
     class Meta:
         model = CDC
         exclude = ('offers_infant_care',)
+        read_only_fields = ('is_accredited', 'accreditation_status', 'license_number',
+            'license_expiry_date', 'accreditation_date', 'accredited_by', 'accreditation_notes')
 
     def _serialize_latest(self, manager, serializer_class):
         instance = manager.all().first()

@@ -5,7 +5,24 @@ import AppIcon from './AppIcon';
 const dateLabel = value => value ? new Date(value).toLocaleDateString('en-PH', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'Asia/Manila' }) : 'Previously approved';
 const errorText = error => error.response?.data?.detail || (Array.isArray(error.response?.data) ? error.response.data.join(' ') : 'Unable to save. Please try again.');
 
-export default function PopulationBasisNotice({ cdcId, onApplied }) {
+function PublishedPopulationBasis({ rows }) {
+  const sources = new Map();
+  rows.forEach(row => {
+    const population = row?.population;
+    if (population?.has_current_basis && population.source?.id) sources.set(population.source.id, population.source);
+  });
+  return <section aria-label="Population data basis" className="rounded-xl border border-slate-200 bg-white p-4 text-sm text-slate-600">
+    <h3 className="font-semibold text-slate-900">Population data basis</h3>
+    {[...sources.values()].map(source => <div key={source.id} className="mt-2">
+      <p>{source.title || 'Approved population data'}</p>
+      {source.period_start && source.period_end && <p>Reporting period: {dateLabel(source.period_start)} – {dateLabel(source.period_end)}</p>}
+      {source.received_by_cswdo_on && <p>Received by CSWDO: {dateLabel(source.received_by_cswdo_on)}</p>}
+    </div>)}
+    {!sources.size && <p className="mt-2">No validated population source is available.</p>}
+  </section>;
+}
+
+export default function PopulationBasisNotice({ cdcId, onApplied, rows }) {
   const [data, setData] = useState(null);
   const dialog = useRef(null);
   const historyDialog = useRef(null);
@@ -24,7 +41,7 @@ export default function PopulationBasisNotice({ cdcId, onApplied }) {
     if (open && dialog.current && !dialog.current.open) dialog.current.showModal();
     if (!open && dialog.current?.open) dialog.current.close();
   }, [open, data]);
-  if (!cdcId) return null;
+  if (!cdcId) return Array.isArray(rows) ? <PublishedPopulationBasis rows={rows} /> : null;
   if (!data) return error ? <div role="alert" className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm">{error} <button onClick={load} className="ml-2 font-semibold underline">Retry</button></div> : <div role="status" className="h-20 animate-pulse rounded-2xl bg-slate-100"><span className="sr-only">Checking population updates</span></div>;
   const pending = data.updates.filter(item => !item.is_applied);
   const previous = data.history.find(row => row.basis.id !== data.current?.id);

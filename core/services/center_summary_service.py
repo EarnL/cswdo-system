@@ -73,10 +73,8 @@ class CenterSummaryService:
             metrics['utilization'] = metrics['enrollment'] / metrics['capacity'] * 100 if metrics['capacity'] else None
             metrics['servedVsPopulation'] = metrics['enrollment'] / metrics['population'] * 100 if metrics['population'] else None
             metrics['overcrowded'] = metrics['capacity'] > 0 and metrics['enrollment'] > metrics['capacity']
-            for key, getter in [('healthScore', 'get_health_safety_snapshot'), ('curriculumScore', 'get_curriculum_snapshot'),
-                                ('facilityScore', 'get_physical_environment_snapshot'), ('complianceScore', 'get_compliance_snapshot'),
-                                ('staffingScore', 'get_staffing_snapshot')]:
-                metrics[key] = getattr(snapshot, getter)(cdc)['readiness_score']
+            from core.services.readiness_service import current_readiness
+            metrics.update(current_readiness(cdc))
             for row in tables['population_and_enrollment']:
                 if row[0] == 'Current CDC Enrollment':
                     row[1] = metrics['enrollment']

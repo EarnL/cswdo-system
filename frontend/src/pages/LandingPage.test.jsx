@@ -3,6 +3,7 @@ import { render, screen, fireEvent, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import api from '../api';
 import LandingPage from './LandingPage';
+import { ThemeProvider } from '../components/ThemeProvider';
 
 jest.mock('../api', () => ({ __esModule: true, default: { get: jest.fn() } }));
 
@@ -15,7 +16,7 @@ it('shows the published period, public CDC locations and missing-data wording', 
       locations: [{ id: 1, name: 'Public Test CDC', lat: 13.93, lng: 121.61, capacity: 30 }] },
     service_signal: { need_score: 80 },
   }] });
-  render(<MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}><LandingPage /></MemoryRouter>);
+  render(<MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}><ThemeProvider><LandingPage /></ThemeProvider></MemoryRouter>);
   expect(await screen.findAllByText('Public Test CDC')).not.toHaveLength(0);
   expect(screen.getAllByText('Children Aged 3-4').length).toBeGreaterThan(0);
   expect(screen.queryByText('Children Aged 2-5')).not.toBeInTheDocument();

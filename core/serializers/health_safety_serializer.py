@@ -5,6 +5,7 @@ from core.models import ChildHealthRecord, ChildProtectionRecord, EmergencyReadi
 
 
 class ChildHealthRecordSerializer(AssignedCDCSerializer):
+    requires_operating_grant = True
     cdc_name = serializers.CharField(source='cdc.name', read_only=True)
     barangay_name = serializers.CharField(source='cdc.barangay.name', read_only=True, allow_null=True)
     child_name = serializers.CharField(source='child.name', read_only=True)
@@ -42,6 +43,7 @@ class ChildHealthRecordSerializer(AssignedCDCSerializer):
 
 
 class EmergencyReadinessSerializer(AssignedCDCSerializer):
+    requires_operating_grant = True
     cdc_name = serializers.CharField(source='cdc.name', read_only=True)
     assessed_by_name = serializers.CharField(source='assessed_by.username', read_only=True)
 
@@ -52,6 +54,7 @@ class EmergencyReadinessSerializer(AssignedCDCSerializer):
 
 
 class SafetyIncidentSerializer(AssignedCDCSerializer):
+    requires_operating_grant = True
     cdc_name = serializers.CharField(source='cdc.name', read_only=True)
     child_name = serializers.CharField(source='child.name', read_only=True)
     reported_by_name = serializers.CharField(source='reported_by.username', read_only=True)
@@ -63,6 +66,7 @@ class SafetyIncidentSerializer(AssignedCDCSerializer):
 
 
 class ChildProtectionRecordSerializer(AssignedCDCSerializer):
+    requires_operating_grant = True
     cdc_name = serializers.CharField(source='cdc.name', read_only=True)
     reviewed_by_name = serializers.CharField(source='reviewed_by.username', read_only=True)
 

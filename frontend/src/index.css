@@ -3,6 +3,16 @@
 @tailwind components;
 @tailwind utilities;
 
+.profile-required { color: #dc2626; }
+.profile-field-error { display: block; margin-top: 6px; color: #b91c1c; font-size: 0.8125rem; font-weight: 500; line-height: 1.5; }
+#account-profile-form .profile-field-invalid,
+html[data-theme="dark"] #account-profile-form .profile-field-invalid { border-color: #ef4444 !important; }
+#account-profile-form .profile-field-invalid:focus { --tw-ring-color: rgba(239, 68, 68, 0.15); }
+@media screen {
+  html[data-theme="dark"] .profile-required,
+  html[data-theme="dark"] .profile-field-error { color: #fca5a5; }
+}
+
 html {
   scroll-behavior: smooth;
   height: 100%;

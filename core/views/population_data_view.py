@@ -312,6 +312,11 @@ class PopulationDataViewSet(viewsets.ModelViewSet):
         if uploaded_file:
             validation_serializer = self.get_serializer(submission, data={'data_file': uploaded_file}, partial=True)
             validation_serializer.is_valid(raise_exception=True)
+            preview = PopulationAnalyticsService.preview_upload_file(uploaded_file)
+            uploaded_file.seek(0)
+            if not preview.get('valid') or preview.get('missing_required_columns'):
+                raise ValidationError({'data_file': preview.get('error') or 'The population file is missing required columns.',
+                                       'row_errors': preview.get('row_errors', [])})
             if submission.data_file and not submission.history.filter(file_snapshot=submission.data_file.name).exists():
                 self._add_history(submission, 'previous_file', 'Previous file preserved before correction.', user=request.user)
             submission.data_file = uploaded_file

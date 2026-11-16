@@ -415,6 +415,12 @@ class PopulationUploadPermissionTests(BaseAPITestCase):
 
 class AccreditationWorkflowNotificationTests(BaseAPITestCase):
     def test_accreditation_submission_and_forwarding_create_role_notifications(self):
+        from core.models import PreOpeningRequirement
+        from core.services.preopening_service import SECTIONS
+        for section in SECTIONS:
+            PreOpeningRequirement.objects.create(cdc=self.cdc, section=section['key'],
+                data={key: 'Prepared' for key, _, _ in section['fields']},
+                evidence='prepared.pdf' if section['key'] == 'documents' else '')
         self.client.force_authenticate(user=self.cdw)
         submit_response = self.client.post(
             '/api/accreditation-requests/',
@@ -453,7 +459,8 @@ class AccreditationWorkflowNotificationTests(BaseAPITestCase):
             for item in section['items']
         }
         accreditation_request.percentage = 100
-        accreditation_request.save(update_fields=['checklist_answers', 'percentage', 'updated_at'])
+        accreditation_request.status = 'evaluated_by_staff'
+        accreditation_request.save(update_fields=['checklist_answers', 'percentage', 'status', 'updated_at'])
 
         forward_response = self.client.post(
             f'/api/accreditation-requests/{request_id}/forward-to-admin/',
@@ -991,7 +998,7 @@ class ComplianceWorkflowTests(BaseAPITestCase):
 
         self.assertEqual(response.status_code, 403)
 
-    def test_accredit_action_creates_permit_and_authority_records(self):
+    def test_legacy_accredit_action_cannot_bypass_staff_evaluation(self):
         self.client.force_authenticate(user=self.admin)
 
         response = self.client.post(
@@ -1005,15 +1012,9 @@ class ComplianceWorkflowTests(BaseAPITestCase):
             format='json',
         )
 
-        self.assertEqual(response.status_code, 200)
-        self.assertTrue(PermitRecord.objects.filter(cdc=self.cdc, status='issued').exists())
-        self.assertTrue(
-            AuthorityDocument.objects.filter(
-                cdc=self.cdc,
-                document_type='authority_to_operate',
-                document_number='LIC-NEW-001',
-            ).exists()
-        )
+        self.assertEqual(response.status_code, 405)
+        self.assertFalse(PermitRecord.objects.filter(cdc=self.cdc, status='issued').exists())
+        self.assertFalse(AuthorityDocument.objects.filter(cdc=self.cdc, document_number='LIC-NEW-001').exists())
 
     def test_benchmark_uses_core_compliance_records_for_area_vii_and_viii(self):
         self.client.force_authenticate(user=self.admin)
@@ -1141,6 +1142,7 @@ class HealthSafetyWorkflowTests(BaseAPITestCase):
         self.assertTrue(detail_response.data['latest_child_protection_record']['written_policy_available'])
 
     def test_cdw_can_create_area_i_records_for_assigned_cdc(self):
+        self.grant_to_operate()
         child = Child.objects.create(cdc=self.cdc, name='Ben', age=3)
         self.client.force_authenticate(user=self.cdw)
 

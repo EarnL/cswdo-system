@@ -114,12 +114,12 @@ function HeaderProfileChip({ href, fallbackTitle, fallbackSubtitle }) {
         <p className="text-sm font-semibold text-slate-800 group-hover:text-[#0f4b94]">{displayName}</p>
         <p className="text-xs text-slate-500">{subtitle}</p>
       </div>
-      <div className="flex h-10 w-10 items-center justify-center overflow-hidden rounded-lg bg-[#0f4b94] font-semibold text-white">
+      <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#0f4b94] font-semibold text-white ring-1 ring-slate-200">
         {profile?.profile_picture_url ? (
           <img
             src={profile.profile_picture_url}
             alt={displayName}
-            className="h-full w-full object-cover"
+            className="h-full w-full rounded-full object-cover"
           />
         ) : (
           <span>{initials}</span>

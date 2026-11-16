@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import api from '../api';
+import { refreshData } from '../dataCache';
 import AppIcon from '../components/AppIcon';
 import { LoadingSpinner, LoadingState } from '../components/LoadingState';
 
@@ -511,7 +512,7 @@ function CHODashboard({ historyOnly = false }) {
             <p className="text-xs font-bold uppercase tracking-[0.18em] text-brand-navy">Submission History</p>
             <h2 className="mt-1 text-2xl font-black text-slate-950">Population files sent</h2>
           </div>
-          <button type="button" onClick={fetchUploads} className="lgu-button-secondary w-fit">
+          <button type="button" onClick={refreshData(fetchUploads)} className="lgu-button-secondary w-fit">
             Refresh
           </button>
         </div>

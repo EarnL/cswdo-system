@@ -83,17 +83,13 @@ class CDCAnnualReportService:
         public_gap = CDCAnnualReportService._metric_value(gap_analysis, 'public_cdc_gap_children_3_4')
         vulnerable_gap = CDCAnnualReportService._metric_value(gap_analysis, 'vulnerable_children_unenrolled')
 
-        health_score = CDCAnnualReportService._percent(
-            min(health_records, enrollment) + emergency_records + protection_records,
-            max(enrollment, 1) + 2,
-        )
-        curriculum_score = CDCAnnualReportService._percent(curriculum_plans + assessment_records, max(enrollment, 1) + 1)
-        facility_score = CDCAnnualReportService._percent(
-            int(bool(cdc.has_water_supply)) + int(bool(cdc.has_sanitation)) + int(bool(cdc.has_electricity)) + physical_assessments,
-            4,
-        )
-        compliance_score = CDCAnnualReportService._percent(sum(compliance_records.values()) + int(cdc.is_accredited), 5)
-        staffing_score = CDCAnnualReportService._percent(qualified_staff + training_count, max(active_staff_count, 1) + 1)
+        from core.services.readiness_service import current_readiness
+        readiness = current_readiness(cdc)
+        health_score = readiness['healthScore']
+        curriculum_score = readiness['curriculumScore']
+        facility_score = readiness['facilityScore']
+        compliance_score = readiness['complianceScore']
+        staffing_score = readiness['staffingScore']
 
         data_basis = CDCAnnualReportService._data_basis(population_metrics, enrollment_data, academic_year)
         auto_metrics = {

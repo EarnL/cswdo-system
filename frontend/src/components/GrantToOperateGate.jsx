@@ -121,7 +121,7 @@ function GrantToOperateGate({ children, wrapLayout = false }) {
     async function loadAssignedCdc() {
       setLoading(true);
       try {
-        const response = await api.get('/cdcs/', { params: { assigned_to_me: true } });
+        const response = await api.get('/cdcs/', { params: { assigned_to_me: true }, cache: false });
         const cdcs = Array.isArray(response.data) ? response.data : [];
         if (mounted) setCdc(cdcs[0] || null);
       } catch (error) {

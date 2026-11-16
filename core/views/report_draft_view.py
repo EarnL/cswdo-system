@@ -1,6 +1,7 @@
 from rest_framework import status, viewsets
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
+from core.permissions import ChildReportPermission
 from django.utils import timezone
 
 from core.models import AcademicYear, CDC, ReportDraft
@@ -12,7 +13,7 @@ from core.services.grant_to_operate_service import GrantToOperateService
 
 class ReportDraftViewSet(viewsets.ModelViewSet):
     serializer_class = ReportDraftSerializer
-    permission_classes = [IsAuthenticated]
+    permission_classes = [ChildReportPermission]
 
     def get_queryset(self):
         queryset = ReportDraft.objects.select_related('cdc', 'cdc__barangay')

@@ -3,6 +3,7 @@ from rest_framework import serializers
 
 from core.models import SpecialNeedsAssessment
 from core.services.special_needs_summary import completion
+from core.services.assessment_scoring_service import score_assessment
 
 
 class SpecialNeedsAssessmentSerializer(AssignedCDCSerializer):
@@ -20,6 +21,11 @@ class SpecialNeedsAssessmentSerializer(AssignedCDCSerializer):
         read_only_fields = ('assessed_by', 'submitted_on', 'created_at', 'updated_at')
 
     def validate(self, attrs):
+        if not self.instance or any(key in attrs for key in ('checklist', 'domain_scores', 'result')):
+            checklist, scores, result = score_assessment(
+                attrs.get('checklist', getattr(self.instance, 'checklist', {})),
+                attrs.get('domain_scores', getattr(self.instance, 'domain_scores', {})))
+            attrs.update(checklist=checklist, domain_scores=scores, result=result)
         child = attrs.get('child') or getattr(self.instance, 'child', None)
         cdc = attrs.get('cdc') or getattr(self.instance, 'cdc', None)
         assessment_type = attrs.get('assessment_type') or getattr(self.instance, 'assessment_type', None)

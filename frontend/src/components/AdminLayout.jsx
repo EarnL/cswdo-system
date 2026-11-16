@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Outlet, useLocation } from 'react-router-dom';
 import Sidebar from './Sidebar';
+import ThemeToggle from './ThemeProvider';
 import LogoutButton from './LogoutButton';
 import NotificationBell from './NotificationBell';
 import HeaderProfileChip from './HeaderProfileChip';
@@ -59,6 +60,7 @@ function AdminLayout() {
               </div>
             </div>
             <div className="flex items-center gap-4">
+              <ThemeToggle />
               <NotificationBell />
               <div className="hidden items-center gap-3 sm:flex">
                 <HeaderProfileChip

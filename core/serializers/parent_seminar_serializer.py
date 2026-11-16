@@ -5,6 +5,7 @@ from core.models import ParentSeminar
 
 
 class ParentSeminarSerializer(AssignedCDCSerializer):
+    requires_operating_grant = True
     cdc_name = serializers.CharField(source='cdc.name', read_only=True)
     barangay_name = serializers.CharField(source='cdc.barangay.name', read_only=True, allow_null=True)
     recorded_by_name = serializers.CharField(source='recorded_by.username', read_only=True)

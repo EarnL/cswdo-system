@@ -1,6 +1,9 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import api from '../api';
 import AppIcon from '../components/AppIcon';
+import { requiredProfileFields, validateProfile, validateProfileField } from '../utils/profileValidation';
+
+const ProfileValidationContext = React.createContext({ errors: {}, onBlur: () => {} });
 
 const initialProfile = {
   first_name: '',
@@ -84,6 +87,7 @@ function MyProfile() {
   const [previewImage, setPreviewImage] = useState(null);
   const [message, setMessage] = useState('');
   const [messageTone, setMessageTone] = useState('success');
+  const [fieldErrors, setFieldErrors] = useState({});
 
   useEffect(() => {
     fetchProfile();
@@ -125,11 +129,20 @@ function MyProfile() {
       ...current,
       [name]: value,
     }));
+    if (Object.prototype.hasOwnProperty.call(fieldErrors, name)) {
+      setFieldErrors((current) => ({ ...current, [name]: validateProfileField(name, value) }));
+    }
+  };
+
+  const handleFieldBlur = (event) => {
+    const { name, value } = event.target;
+    setFieldErrors((current) => ({ ...current, [name]: validateProfileField(name, value) }));
   };
 
   const handleImageChange = (event) => {
     const file = event.target.files[0];
     if (!file) return;
+    setFieldErrors((current) => ({ ...current, profile_picture: '' }));
 
     setProfile((current) => ({
       ...current,
@@ -145,18 +158,29 @@ function MyProfile() {
 
   const handleEditClick = () => {
     setMessage('');
+    setFieldErrors({});
     setIsEditing(true);
   };
 
   const handleCancelEdit = () => {
+    if (saving) return;
     setProfile(savedProfile);
     setPreviewImage(savedProfile.profile_picture_url || null);
     setMessage('');
     setIsEditing(false);
+    setFieldErrors({});
   };
 
   const handleSubmit = async (event) => {
     event.preventDefault();
+    if (saving || !isEditing) return;
+    const errors = validateProfile(profile);
+    setFieldErrors(errors);
+    if (Object.keys(errors).length) {
+      setMessage('');
+      document.getElementById(`profile-${Object.keys(errors)[0]}`)?.focus();
+      return;
+    }
     setSaving(true);
     setMessage('');
 
@@ -165,7 +189,7 @@ function MyProfile() {
 
       Object.keys(profile).forEach((key) => {
         if (!['profile_picture', 'profile_picture_url', 'id', 'username', 'role'].includes(key)) {
-          formData.append(key, profile[key] ?? '');
+          formData.append(key, typeof profile[key] === 'string' ? profile[key].trim() : profile[key] ?? '');
         }
       });
 
@@ -188,8 +212,17 @@ function MyProfile() {
       setIsEditing(false);
     } catch (error) {
       console.error('Error updating profile:', error);
+      const serverErrors = error.response?.data;
+      const inlineErrors = {};
+      if (serverErrors && typeof serverErrors === 'object') {
+        Object.keys(initialProfile).forEach((name) => {
+          if (serverErrors[name]) inlineErrors[name] = Array.isArray(serverErrors[name]) ? serverErrors[name].join(' ') : String(serverErrors[name]);
+        });
+      }
+      setFieldErrors(inlineErrors);
+      if (Object.keys(inlineErrors).length) document.getElementById(`profile-${Object.keys(inlineErrors)[0]}`)?.focus();
       setMessageTone('error');
-      setMessage('Failed to update profile. Please review the fields and try again.');
+      setMessage(Object.keys(inlineErrors).length ? '' : 'Your profile could not be saved. Please try again. Your changes are still here.');
     } finally {
       setSaving(false);
     }
@@ -218,7 +251,7 @@ function MyProfile() {
         <div className={`grid gap-0 lg:grid-cols-[1.15fr_0.85fr] ${profile.role === 'cho' ? 'cho-profile-header' : ''}`}>
           <div className="p-6 sm:p-8">
             <div className="flex flex-col gap-5 md:flex-row md:items-center">
-              <ProfileAvatar profile={profile} previewImage={previewImage} initials={getInitials(profile)} isEditing={isEditing} onImageChange={handleImageChange} />
+              <ProfileAvatar profile={profile} previewImage={previewImage} initials={getInitials(profile)} isEditing={isEditing} saving={saving} error={fieldErrors.profile_picture} onImageChange={handleImageChange} />
               <div className="min-w-0">
                 <p className="lgu-kicker">My Profile</p>
                 <h1 className="mt-2 truncate text-3xl font-black text-slate-950 sm:text-4xl">{displayName}</h1>
@@ -258,27 +291,29 @@ function MyProfile() {
       ) : null}
 
       {profile.role === 'cho' && <div className="flex flex-wrap items-center justify-between gap-3"><a href={homeHref} className="text-sm font-medium text-brand-navy">&larr; Dashboard</a><div className="flex gap-2">{isEditing ? <><button type="button" onClick={handleCancelEdit} disabled={saving} className="lgu-button-secondary">Cancel</button><button type="submit" form="account-profile-form" disabled={saving} className="lgu-button-primary">{saving ? 'Saving...' : 'Save Changes'}</button></> : <button type="button" onClick={handleEditClick} className="lgu-button-primary">Edit Profile</button>}</div></div>}
-      <form id="account-profile-form" onSubmit={handleSubmit} className="grid gap-5 xl:grid-cols-[1fr_0.38fr]">
+      {isEditing && <p className="text-sm text-slate-500">Fields marked <span className="profile-required" aria-hidden="true">*</span> are required.</p>}
+      <ProfileValidationContext.Provider value={{ errors: fieldErrors, onBlur: handleFieldBlur }}>
+      <form id="account-profile-form" noValidate onSubmit={handleSubmit} className="grid gap-5 xl:grid-cols-[1fr_0.38fr]">
         <div className="space-y-5">
           <ProfileSection title="Personal Information" description="Basic identity and contact details.">
-            <ProfileField label="First Name" name="first_name" value={profile.first_name} onChange={handleInputChange} disabled={!isEditing} className={fieldClassName} />
-            <ProfileField label="Last Name" name="last_name" value={profile.last_name} onChange={handleInputChange} disabled={!isEditing} className={fieldClassName} />
-            <ProfileField label="Email" name="email" type="email" value={profile.email} onChange={handleInputChange} disabled={!isEditing} className={fieldClassName} />
-            <ProfileField label="Phone Number" name="phone_number" type="tel" value={profile.phone_number} onChange={handleInputChange} disabled={!isEditing} className={fieldClassName} />
-            <ProfileField label="Date of Birth" name="date_of_birth" type="date" value={profile.date_of_birth} onChange={handleInputChange} disabled={!isEditing} className={fieldClassName} />
-            <ProfileField label="Employee ID" name="employee_id" value={profile.employee_id} onChange={handleInputChange} disabled={!isEditing} className={fieldClassName} />
-            <ProfileTextArea label="Address" name="address" value={profile.address} onChange={handleInputChange} disabled={!isEditing} className={`${fieldClassName} min-h-[96px] md:col-span-2`} />
-            <ProfileTextArea label="Bio" name="bio" value={profile.bio} onChange={handleInputChange} disabled={!isEditing} className={`${fieldClassName} min-h-[116px] md:col-span-2`} />
+            <ProfileField label="First Name" name="first_name" value={profile.first_name} onChange={handleInputChange} disabled={!isEditing || saving} className={fieldClassName} />
+            <ProfileField label="Last Name" name="last_name" value={profile.last_name} onChange={handleInputChange} disabled={!isEditing || saving} className={fieldClassName} />
+            <ProfileField label="Email" name="email" type="email" value={profile.email} onChange={handleInputChange} disabled={!isEditing || saving} className={fieldClassName} />
+            <ProfileField label="Phone Number" name="phone_number" type="tel" value={profile.phone_number} onChange={handleInputChange} disabled={!isEditing || saving} className={fieldClassName} />
+            <ProfileField label="Date of Birth" name="date_of_birth" type="date" value={profile.date_of_birth} onChange={handleInputChange} disabled={!isEditing || saving} className={fieldClassName} />
+            <ProfileField label="Employee ID" name="employee_id" value={profile.employee_id} onChange={handleInputChange} disabled={!isEditing || saving} className={fieldClassName} />
+            <ProfileTextArea label="Address" name="address" value={profile.address} onChange={handleInputChange} disabled={!isEditing || saving} className={`${fieldClassName} min-h-[96px] md:col-span-2`} />
+            <ProfileTextArea label="Bio" name="bio" value={profile.bio} onChange={handleInputChange} disabled={!isEditing || saving} className={`${fieldClassName} min-h-[116px] md:col-span-2`} />
           </ProfileSection>
 
           <ProfileSection title="Office Information" description="Role and assignment details shown in the system header.">
-            <ProfileField label="Department" name="department" value={profile.department} onChange={handleInputChange} disabled={!isEditing} className={fieldClassName} />
-            <ProfileField label="Position" name="position" value={profile.position} onChange={handleInputChange} disabled={!isEditing} className={fieldClassName} />
+            <ProfileField label="Department" name="department" value={profile.department} onChange={handleInputChange} disabled={!isEditing || saving} className={fieldClassName} />
+            <ProfileField label="Position" name="position" value={profile.position} onChange={handleInputChange} disabled={!isEditing || saving} className={fieldClassName} />
           </ProfileSection>
 
           <ProfileSection title="Emergency Contact" description="Contact person for urgent coordination.">
-            <ProfileField label="Contact Name" name="emergency_contact_name" value={profile.emergency_contact_name} onChange={handleInputChange} disabled={!isEditing} className={fieldClassName} />
-            <ProfileField label="Contact Number" name="emergency_contact_number" type="tel" value={profile.emergency_contact_number} onChange={handleInputChange} disabled={!isEditing} className={fieldClassName} />
+            <ProfileField label="Contact Name" name="emergency_contact_name" value={profile.emergency_contact_name} onChange={handleInputChange} disabled={!isEditing || saving} className={fieldClassName} />
+            <ProfileField label="Contact Number" name="emergency_contact_number" type="tel" value={profile.emergency_contact_number} onChange={handleInputChange} disabled={!isEditing || saving} className={fieldClassName} />
           </ProfileSection>
         </div>
 
@@ -295,7 +330,7 @@ function MyProfile() {
                   <button type="submit" disabled={saving} className="login-primary-button w-full">
                     {saving ? 'Saving...' : 'Save Changes'}
                   </button>
-                  <button type="button" onClick={handleCancelEdit} className="lgu-button-secondary w-full">
+                  <button type="button" onClick={handleCancelEdit} disabled={saving} className="lgu-button-secondary w-full">
                     Cancel
                   </button>
                 </>
@@ -334,11 +369,12 @@ function MyProfile() {
           </section>
         </aside>
       </form>
+      </ProfileValidationContext.Provider>
     </div>
   );
 }
 
-function ProfileAvatar({ profile, previewImage, initials, isEditing, onImageChange }) {
+function ProfileAvatar({ profile, previewImage, initials, isEditing, saving, error, onImageChange }) {
   return (
     <div className="flex shrink-0 flex-col items-center gap-3">
       <div className="flex h-28 w-28 items-center justify-center overflow-hidden rounded-xl border border-slate-200 bg-slate-100 shadow-sm">
@@ -351,9 +387,11 @@ function ProfileAvatar({ profile, previewImage, initials, isEditing, onImageChan
       {isEditing ? (
         <label className="lgu-button-secondary cursor-pointer">
           Change Photo
-          <input type="file" accept="image/*" onChange={onImageChange} className="hidden" />
+          <input id="profile-profile_picture" type="file" accept="image/*" onChange={onImageChange} disabled={saving}
+            aria-invalid={Boolean(error)} aria-describedby={error ? 'profile-profile_picture-error' : undefined} className="sr-only" />
         </label>
       ) : null}
+      {error && <span id="profile-profile_picture-error" className="profile-field-error max-w-48" aria-live="polite">{error}</span>}
     </div>
   );
 }
@@ -380,19 +418,30 @@ function ProfileSection({ title, description, children }) {
 }
 
 function ProfileField({ label, name, value, onChange, disabled, className, type = 'text' }) {
+  const { errors, onBlur } = React.useContext(ProfileValidationContext);
+  const error = errors[name];
+  const required = requiredProfileFields.includes(name);
   return (
     <label className="block">
-      <span className="mb-2 block text-sm font-bold text-slate-700">{label}</span>
-      <input type={type} name={name} value={value || ''} onChange={onChange} disabled={disabled} className={className} />
+      <span className="mb-2 block text-sm font-bold text-slate-700">{label}{required && !disabled && <span className="profile-required" aria-hidden="true"> *</span>}</span>
+      <input id={`profile-${name}`} type={type} name={name} value={value || ''} onChange={onChange} onBlur={onBlur}
+        required={required} aria-invalid={Boolean(error)} aria-describedby={error ? `profile-${name}-error` : undefined}
+        disabled={disabled} className={`${className}${error ? ' profile-field-invalid' : ''}`} />
+      {error && <span id={`profile-${name}-error`} className="profile-field-error" aria-live="polite">{error}</span>}
     </label>
   );
 }
 
 function ProfileTextArea({ label, name, value, onChange, disabled, className }) {
+  const { errors, onBlur } = React.useContext(ProfileValidationContext);
+  const error = errors[name];
   return (
     <label className="block md:col-span-2">
       <span className="mb-2 block text-sm font-bold text-slate-700">{label}</span>
-      <textarea name={name} value={value || ''} onChange={onChange} disabled={disabled} rows={4} className={className} />
+      <textarea id={`profile-${name}`} name={name} value={value || ''} onChange={onChange} onBlur={onBlur} disabled={disabled} rows={4}
+        aria-invalid={Boolean(error)} aria-describedby={error ? `profile-${name}-error` : undefined}
+        className={`${className}${error ? ' profile-field-invalid' : ''}`} />
+      {error && <span id={`profile-${name}-error`} className="profile-field-error" aria-live="polite">{error}</span>}
     </label>
   );
 }
