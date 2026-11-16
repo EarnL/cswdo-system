@@ -2,7 +2,7 @@
 from django.apps import apps
 from django.conf import settings
 from django.db.models import FileField
-from django.http import FileResponse, Http404
+from django.http import FileResponse, Http404, HttpResponse
 from rest_framework.decorators import api_view, permission_classes, authentication_classes
 from rest_framework.response import Response
 from rest_framework.permissions import AllowAny
@@ -70,13 +70,23 @@ def private_media(request, path):
             user = auth.get_user(auth.get_validated_token(token))
         except AuthenticationFailed:
             raise Http404
-    for model in apps.get_app_config('core').get_models():
+    models = ([apps.get_model('core', 'User')] if path.startswith('profile_pictures/')
+              else apps.get_app_config('core').get_models())
+    for model in models:
         for field in model._meta.fields:
             if not isinstance(field, FileField):
                 continue
             for obj in model.objects.filter(**{field.name: path}):
                 if can_read_file(user, obj):
                     stored = getattr(obj, field.name)
+                    if model._meta.model_name == 'user' and field.name == 'profile_picture':
+                        from core.models import ProfilePicture
+                        picture = ProfilePicture.objects.filter(user=obj, name=path).first()
+                        if picture is not None:
+                            response = HttpResponse(bytes(picture.content), content_type=picture.content_type)
+                            response['Cache-Control'] = 'private, no-store'
+                            response['X-Content-Type-Options'] = 'nosniff'
+                            return response
                     try:
                         response = FileResponse(stored.open('rb'))
                     except (FileNotFoundError, OSError):

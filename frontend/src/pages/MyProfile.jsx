@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import api from '../api';
 import AppIcon from '../components/AppIcon';
+import ProfilePicture from '../components/ProfilePicture';
 import { requiredProfileFields, validateProfile, validateProfileField } from '../utils/profileValidation';
 
 const ProfileValidationContext = React.createContext({ errors: {}, onBlur: () => {} });
@@ -29,6 +30,7 @@ const completionFields = [
   'last_name',
   'email',
   'phone_number',
+  'employee_id',
   'address',
   'department',
   'position',
@@ -378,11 +380,8 @@ function ProfileAvatar({ profile, previewImage, initials, isEditing, saving, err
   return (
     <div className="flex shrink-0 flex-col items-center gap-3">
       <div className="flex h-28 w-28 items-center justify-center overflow-hidden rounded-xl border border-slate-200 bg-slate-100 shadow-sm">
-        {previewImage ? (
-          <img src={previewImage} alt={`${getDisplayName(profile)} profile`} className="h-full w-full object-cover" />
-        ) : (
-          <span className="text-3xl font-black text-[#0f4b94]">{initials}</span>
-        )}
+        <ProfilePicture src={previewImage} alt={`${getDisplayName(profile)} profile`} className="h-full w-full object-cover"
+          fallback={<span className="text-3xl font-black text-[#0f4b94]">{initials}</span>} />
       </div>
       {isEditing ? (
         <label className="lgu-button-secondary cursor-pointer">

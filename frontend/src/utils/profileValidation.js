@@ -1,4 +1,4 @@
-export const requiredProfileFields = ['first_name', 'last_name', 'email'];
+export const requiredProfileFields = ['first_name', 'last_name', 'email', 'phone_number', 'employee_id'];
 export const profileFieldLabels = {
   first_name: 'First name', last_name: 'Last name', email: 'Email', phone_number: 'Phone number',
   date_of_birth: 'Date of birth', address: 'Address', bio: 'Bio', department: 'Department',
@@ -22,6 +22,9 @@ export function validateProfileField(name, input) {
   }
   if (name === 'email' && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)) {
     return 'Enter a valid email address, such as name@example.com.';
+  }
+  if (name === 'employee_id' && !/[\p{L}\p{N}]/u.test(value)) {
+    return 'Enter a valid employee ID containing letters or numbers.';
   }
   if (['phone_number', 'emergency_contact_number'].includes(name)) {
     const digits = value.replace(/\D/g, '');

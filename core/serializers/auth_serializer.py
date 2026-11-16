@@ -1,7 +1,10 @@
 from django.contrib.auth import get_user_model
 from rest_framework import serializers
 from django.utils import timezone
-from core.models import Barangay, CDC
+from django.db import transaction
+from uuid import uuid4
+import re
+from core.models import Barangay, CDC, ProfilePicture
 
 User = get_user_model()
 
@@ -23,6 +26,63 @@ class UserProfileSerializer(serializers.ModelSerializer):
             'emergency_contact_number', 'department', 'position', 'employee_id'
         )
         read_only_fields = ('id', 'username', 'role')
+
+    def validate_phone_number(self, value):
+        value = (value or '').strip()
+        if not value:
+            raise serializers.ValidationError('Phone number is required.')
+        if not re.fullmatch(r'\+?[\d\s()-]+', value) or not 7 <= len(re.sub(r'\D', '', value)) <= 15:
+            raise serializers.ValidationError('Enter a valid phone number with 7–15 digits. You may include +, spaces, or hyphens.')
+        return value
+
+    def validate_employee_id(self, value):
+        value = (value or '').strip()
+        if not value:
+            raise serializers.ValidationError('Employee ID is required.')
+        if not any(character.isalnum() for character in value):
+            raise serializers.ValidationError('Enter a valid employee ID containing letters or numbers.')
+        return value
+
+    def validate_profile_picture(self, value):
+        if value is None:
+            return value
+        if value.size > 5 * 1024 * 1024:
+            raise serializers.ValidationError('Choose a profile picture smaller than 5 MB.')
+        if value.image.format not in ('JPEG', 'PNG', 'WEBP', 'GIF'):
+            raise serializers.ValidationError('Choose a JPG, PNG, WebP, or GIF image.')
+        return value
+
+    def validate(self, attrs):
+        # PATCH must also reject an incomplete existing profile, even if the
+        # caller omits these fields. Account creation remains unaffected.
+        errors = {}
+        for name in ('phone_number', 'employee_id'):
+            if name not in attrs:
+                try:
+                    getattr(self, f'validate_{name}')(getattr(self.instance, name, None))
+                except serializers.ValidationError as exc:
+                    errors[name] = exc.detail
+        if errors:
+            raise serializers.ValidationError(errors)
+        return attrs
+
+    @transaction.atomic
+    def update(self, instance, validated_data):
+        if 'profile_picture' in validated_data:
+            picture = validated_data['profile_picture']
+            if picture is None:
+                ProfilePicture.objects.filter(user=instance).delete()
+            else:
+                extension = {'JPEG': 'jpg', 'PNG': 'png', 'WEBP': 'webp', 'GIF': 'gif'}[picture.image.format]
+                name = f'profile_pictures/{uuid4().hex}.{extension}'
+                picture.seek(0)
+                ProfilePicture.objects.update_or_create(user=instance, defaults={
+                    'name': name, 'content': picture.read(),
+                    'content_type': f'image/{"jpeg" if extension == "jpg" else extension}',
+                })
+                # Retain the existing URL contract without depending on a disk.
+                validated_data['profile_picture'] = name
+        return super().update(instance, validated_data)
     
     def get_profile_picture_url(self, obj):
         if obj.profile_picture:

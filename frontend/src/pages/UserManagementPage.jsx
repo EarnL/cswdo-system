@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import api from '../api';
+import ProfilePicture from '../components/ProfilePicture';
 import { refreshData } from '../dataCache';
 import { TableSkeleton } from '../components/LoadingState';
 
@@ -524,17 +525,14 @@ function UserManagementPage() {
                 <article key={user.id} className="rounded-lg border border-slate-200 bg-white px-3 py-3 shadow-sm transition hover:border-sky-200 hover:bg-sky-50/40 hover:shadow-md">
                   <div className="grid gap-3 lg:grid-cols-[minmax(0,1.5fr)_minmax(180px,0.8fr)_auto] lg:items-center">
                     <div className="flex min-w-0 items-center gap-3">
-                      {user.profile_picture_url ? (
-                        <img
+                        <ProfilePicture
                           src={user.profile_picture_url}
                           alt={`${fullName(user)} profile`}
                           className="h-10 w-10 shrink-0 rounded-full border-2 border-white object-cover shadow-sm"
-                        />
-                      ) : (
-                        <div className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-gradient-to-br ${activeRole.accent} text-xs font-black text-white shadow-sm`}>
+                          fallback={<div className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-gradient-to-br ${activeRole.accent} text-xs font-black text-white shadow-sm`}>
                           {initialsFor(user)}
-                        </div>
-                      )}
+                        </div>}
+                        />
                       <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-2">
                           <h3 className="truncate text-sm font-black text-slate-950">{fullName(user)}</h3>
@@ -619,17 +617,14 @@ function UserManagementPage() {
             {modal === 'details' && selectedUser ? (
               <div className="space-y-4">
                 <div className="flex items-center gap-4 rounded-lg border border-slate-200 bg-slate-50 p-4">
-                  {selectedUser.profile_picture_url ? (
-                    <img
+                    <ProfilePicture
                       src={selectedUser.profile_picture_url}
                       alt={`${fullName(selectedUser)} profile`}
                       className="h-20 w-20 rounded-full border-4 border-white object-cover shadow-sm"
-                    />
-                  ) : (
-                    <div className="flex h-20 w-20 items-center justify-center rounded-full bg-gradient-to-br from-[#0f4b94] to-[#16a34a] text-2xl font-black text-white shadow-sm">
+                      fallback={<div className="flex h-20 w-20 items-center justify-center rounded-full bg-gradient-to-br from-[#0f4b94] to-[#16a34a] text-2xl font-black text-white shadow-sm">
                       {initialsFor(selectedUser)}
-                    </div>
-                  )}
+                    </div>}
+                    />
                   <div>
                     <h3 className="text-xl font-black text-slate-900">{fullName(selectedUser)}</h3>
                     <p className="text-sm font-semibold text-slate-500">{selectedUser.email || selectedUser.username}</p>

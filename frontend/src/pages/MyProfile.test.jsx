@@ -5,7 +5,7 @@ import api from '../api';
 import MyProfile from './MyProfile';
 
 jest.mock('../api', () => ({ get: jest.fn(), patch: jest.fn() }));
-const profile = { username: 'staff', role: 'staff', first_name: 'Ana', last_name: 'Cruz', email: 'ana@example.com' };
+const profile = { username: 'staff', role: 'staff', first_name: 'Ana', last_name: 'Cruz', email: 'ana@example.com', phone_number: '09171234567', employee_id: 'EMP-001' };
 beforeEach(() => {
   jest.clearAllMocks();
   api.get.mockResolvedValue({ data: profile });
@@ -20,7 +20,8 @@ test('marks required fields, blocks invalid saves, focuses the error and clears 
   await edit();
   const first = screen.getByLabelText(/First Name/);
   expect(first).toBeRequired();
-  expect(screen.getByLabelText('Phone Number')).not.toBeRequired();
+  expect(screen.getByLabelText(/Phone Number/)).toBeRequired();
+  expect(screen.getByLabelText(/Employee ID/)).toBeRequired();
   fireEvent.change(first, { target: { value: '   ' } });
   fireEvent.change(screen.getByLabelText(/Email/), { target: { value: 'invalid' } });
   fireEvent.click(screen.getByRole('button', { name: 'Save Changes' }));
@@ -39,7 +40,7 @@ test('marks required fields, blocks invalid saves, focuses the error and clears 
 
 test('validates optional values on blur, updates errors while typing, and resets on cancel', async () => {
   await edit();
-  const phone = screen.getByLabelText('Phone Number');
+  const phone = screen.getByLabelText(/Phone Number/);
   fireEvent.change(phone, { target: { value: 'abc' } });
   fireEvent.blur(phone);
   expect(screen.getByText(/Enter a valid phone number/)).toBeVisible();
@@ -49,6 +50,24 @@ test('validates optional values on blur, updates errors while typing, and resets
   fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
   expect(screen.queryByText(/Enter a valid phone number/)).not.toBeInTheDocument();
   expect(phone).toBeDisabled();
+});
+
+test('blocks missing phone and employee ID, then clears errors after correction', async () => {
+  await edit();
+  const phone = screen.getByLabelText(/Phone Number/);
+  const employee = screen.getByLabelText(/Employee ID/);
+  fireEvent.change(phone, { target: { value: ' ' } });
+  fireEvent.change(employee, { target: { value: ' ' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Save Changes' }));
+  expect(api.patch).not.toHaveBeenCalled();
+  expect(screen.getByText('Phone number is required.')).toBeVisible();
+  expect(screen.getByText('Employee ID is required.')).toBeVisible();
+  fireEvent.change(phone, { target: { value: '09171234567' } });
+  fireEvent.change(employee, { target: { value: 'EMP-002' } });
+  expect(screen.queryByText('Phone number is required.')).not.toBeInTheDocument();
+  expect(screen.queryByText('Employee ID is required.')).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Save Changes' }));
+  await screen.findByText('Profile updated successfully.');
 });
 
 test('displays backend field errors inline and allows correction and retry', async () => {

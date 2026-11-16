@@ -40,3 +40,12 @@ class User(AbstractUser):
     department = models.CharField(max_length=100, null=True, blank=True)
     position = models.CharField(max_length=100, null=True, blank=True)
     employee_id = models.CharField(max_length=20, null=True, blank=True)
+
+
+class ProfilePicture(models.Model):
+    """Small profile uploads survive hosts with ephemeral local filesystems."""
+
+    user = models.OneToOneField(User, on_delete=models.CASCADE, related_name='stored_profile_picture')
+    name = models.CharField(max_length=100)
+    content = models.BinaryField()
+    content_type = models.CharField(max_length=50)

@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import api from '../api';
+import ProfilePicture from './ProfilePicture';
 
 const STORAGE_KEY = 'profile_summary';
 
@@ -115,15 +116,12 @@ function HeaderProfileChip({ href, fallbackTitle, fallbackSubtitle }) {
         <p className="text-xs text-slate-500">{subtitle}</p>
       </div>
       <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#0f4b94] font-semibold text-white ring-1 ring-slate-200">
-        {profile?.profile_picture_url ? (
-          <img
-            src={profile.profile_picture_url}
+          <ProfilePicture
+            src={profile?.profile_picture_url}
             alt={displayName}
             className="h-full w-full rounded-full object-cover"
+            fallback={<span>{initials}</span>}
           />
-        ) : (
-          <span>{initials}</span>
-        )}
       </div>
     </Link>
   );
