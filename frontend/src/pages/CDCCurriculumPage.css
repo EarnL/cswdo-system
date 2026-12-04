@@ -1,0 +1,308 @@
+/* Modern architectural bookshelf for Learning Resource Packages (LRPs) */
+.lrp-library {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+}
+
+.lrp-shelf-unit {
+  position: relative;
+  border: 1px solid #e2e8f0;
+  border-radius: 1.25rem;
+  background: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%);
+  padding: 1.5rem 1.5rem 1.75rem;
+  box-shadow: 0 20px 50px -40px rgba(15, 23, 42, 0.35);
+}
+
+.lrp-shelf-row {
+  position: relative;
+  padding-bottom: 1.35rem;
+}
+
+.lrp-shelf-row + .lrp-shelf-row {
+  margin-top: 1.75rem;
+}
+
+/* Clean modern floating shelf ledge under each row of books */
+.lrp-shelf-ledge {
+  position: relative;
+  height: 12px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #e7dfd5 0%, #d4c7b8 65%, #c2b29f 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.75),
+    0 10px 18px -8px rgba(15, 23, 42, 0.22),
+    0 3px 6px -2px rgba(15, 23, 42, 0.12);
+}
+
+.lrp-shelf-books {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(148px, 1fr));
+  gap: 1.25rem 1.15rem;
+  align-items: end;
+  padding: 0.35rem 0.5rem 0;
+  position: relative;
+  z-index: 1;
+}
+
+@media (min-width: 1280px) {
+  .lrp-shelf-books {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+/* Individual book cover card */
+.lrp-book {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  width: 100%;
+  min-height: 204px;
+  border-radius: 4px 12px 12px 4px;
+  padding: 1rem 1rem 0.95rem 1.3rem;
+  text-align: left;
+  color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  cursor: pointer;
+  overflow: hidden;
+  transform: translateY(0);
+  box-shadow:
+    -2px 0 0 rgba(15, 23, 42, 0.16),
+    4px 0 0 -1px #f8fafc,
+    5px 0 0 -1px rgba(15, 23, 42, 0.16),
+    0 12px 22px -12px rgba(15, 23, 42, 0.55);
+  transition:
+    transform 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    filter 220ms ease;
+}
+
+/* Spine groove & soft highlight */
+.lrp-book::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 14px;
+  background: linear-gradient(
+    90deg,
+    rgba(0, 0, 0, 0.24) 0%,
+    rgba(255, 255, 255, 0.18) 38%,
+    rgba(0, 0, 0, 0.14) 68%,
+    transparent 100%
+  );
+  pointer-events: none;
+}
+
+/* Subtle diagonal cover sheen */
+.lrp-book::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.18) 0%, transparent 48%, rgba(0, 0, 0, 0.14) 100%);
+  pointer-events: none;
+}
+
+.lrp-book:hover {
+  transform: translateY(-8px) rotate(-0.6deg);
+  box-shadow:
+    -2px 0 0 rgba(15, 23, 42, 0.2),
+    4px 0 0 -1px #f8fafc,
+    5px 0 0 -1px rgba(15, 23, 42, 0.18),
+    0 22px 30px -14px rgba(15, 23, 42, 0.6);
+}
+
+.lrp-book:focus-visible {
+  outline: 3px solid #2563eb;
+  outline-offset: 4px;
+}
+
+.lrp-book.is-active {
+  transform: translateY(-8px);
+  box-shadow:
+    0 0 0 3px #ffffff,
+    0 0 0 6px #0f4b94,
+    0 22px 32px -12px rgba(15, 75, 148, 0.55);
+}
+
+/* Active bookmark ribbon at top-right */
+.lrp-book-ribbon {
+  position: absolute;
+  top: 0;
+  right: 12px;
+  width: 16px;
+  height: 24px;
+  background: #ffcc00;
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 78%, 0 100%);
+  box-shadow: 0 3px 6px rgba(15, 23, 42, 0.35);
+  z-index: 2;
+}
+
+.lrp-book-num {
+  position: relative;
+  z-index: 1;
+  font-size: 2rem;
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -0.04em;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.92;
+}
+
+.lrp-book-meta {
+  position: relative;
+  z-index: 1;
+}
+
+.lrp-book-title {
+  display: block;
+  font-size: 0.95rem;
+  font-weight: 700;
+  line-height: 1.25;
+  color: #ffffff;
+}
+
+.lrp-book-pages {
+  display: inline-flex;
+  align-items: center;
+  margin-top: 0.5rem;
+  padding: 0.2rem 0.55rem;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.18);
+  backdrop-filter: blur(4px);
+  font-size: 0.7rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: rgba(255, 255, 255, 0.96);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Featured full-volume edition card */
+.lrp-featured-book {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1.25rem;
+  width: 100%;
+  border-radius: 6px 16px 16px 6px;
+  padding: 1.25rem 1.5rem 1.25rem 1.85rem;
+  text-align: left;
+  color: #ffffff;
+  background: linear-gradient(135deg, #071850 0%, #0f3b7a 58%, #16549c 100%);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  cursor: pointer;
+  overflow: hidden;
+  box-shadow:
+    -3px 0 0 rgba(15, 23, 42, 0.2),
+    4px 0 0 -1px #f8fafc,
+    5px 0 0 -1px rgba(15, 23, 42, 0.16),
+    0 18px 34px -18px rgba(7, 24, 80, 0.65);
+  transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 220ms ease;
+}
+
+.lrp-featured-book::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 16px;
+  background: linear-gradient(90deg, rgba(0, 0, 0, 0.28), rgba(255, 204, 0, 0.72) 45%, rgba(0, 0, 0, 0.18) 85%, transparent);
+  pointer-events: none;
+}
+
+.lrp-featured-book:hover {
+  transform: translateY(-3px);
+  box-shadow:
+    -3px 0 0 rgba(15, 23, 42, 0.24),
+    4px 0 0 -1px #f8fafc,
+    5px 0 0 -1px rgba(15, 23, 42, 0.18),
+    0 24px 40px -18px rgba(7, 24, 80, 0.72);
+}
+
+.lrp-featured-book.is-active {
+  box-shadow:
+    0 0 0 3px #ffffff,
+    0 0 0 6px #ffcc00,
+    0 22px 36px -16px rgba(7, 24, 80, 0.7);
+}
+
+/* Curated civic & modern book spine palettes */
+.lrp-cover-1 { background: linear-gradient(155deg, #1e3a8a 0%, #1d4ed8 100%); }
+.lrp-cover-2 { background: linear-gradient(155deg, #0f766e 0%, #0d9488 100%); }
+.lrp-cover-3 { background: linear-gradient(155deg, #0369a1 0%, #0284c7 100%); }
+.lrp-cover-4 { background: linear-gradient(155deg, #3730a3 0%, #4f46e5 100%); }
+.lrp-cover-5 { background: linear-gradient(155deg, #b45309 0%, #d97706 100%); }
+.lrp-cover-6 { background: linear-gradient(155deg, #047857 0%, #059669 100%); }
+.lrp-cover-7 { background: linear-gradient(155deg, #9f1239 0%, #e11d48 100%); }
+.lrp-cover-8 { background: linear-gradient(155deg, #334155 0%, #475569 100%); }
+
+/* Dark mode shelf adaptation */
+@media screen {
+  html[data-theme="dark"] .lrp-shelf-unit {
+    background: linear-gradient(180deg, #182338 0%, #131d2e 100%);
+    border-color: #34445c;
+  }
+
+  html[data-theme="dark"] .lrp-shelf-ledge {
+    background: linear-gradient(180deg, #334461 0%, #24334d 70%, #1a263b 100%);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.12),
+      0 10px 20px -8px rgba(0, 0, 0, 0.55);
+  }
+
+  html[data-theme="dark"] .lrp-book,
+  html[data-theme="dark"] .lrp-featured-book {
+    box-shadow:
+      -2px 0 0 rgba(0, 0, 0, 0.4),
+      4px 0 0 -1px #cbd5e1,
+      5px 0 0 -1px rgba(0, 0, 0, 0.35),
+      0 14px 24px -12px rgba(0, 0, 0, 0.65);
+  }
+
+  html[data-theme="dark"] .lrp-book.is-active {
+    box-shadow:
+      0 0 0 3px #182338,
+      0 0 0 6px #60a5fa,
+      0 22px 32px -12px rgba(0, 0, 0, 0.7);
+  }
+
+  html[data-theme="dark"] .lrp-featured-book.is-active {
+    box-shadow:
+      0 0 0 3px #182338,
+      0 0 0 6px #ffcc00,
+      0 22px 32px -12px rgba(0, 0, 0, 0.7);
+  }
+}
+
+@media (max-width: 640px) {
+  .lrp-shelf-unit {
+    padding: 1rem 1rem 1.25rem;
+  }
+
+  .lrp-shelf-books {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1rem 0.85rem;
+    padding-inline: 0.15rem;
+  }
+
+  .lrp-book {
+    min-height: 176px;
+    padding: 0.85rem 0.85rem 0.85rem 1.15rem;
+  }
+
+  .lrp-book-num {
+    font-size: 1.65rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lrp-book,
+  .lrp-featured-book {
+    transition: none;
+  }
+}
