@@ -42,13 +42,6 @@ const statusBadgeClasses = {
   cancelled: 'bg-rose-100 text-rose-800',
 };
 
-const programTypeLabels = {
-  all: 'All program types',
-  feeding: 'Feeding Program',
-  seminar: 'Parent Seminar',
-  health: 'Health Checkup',
-};
-
 const alertClasses = {
   high: 'border-rose-200 bg-rose-50 text-rose-700',
   medium: 'border-amber-200 bg-amber-50 text-amber-700',
@@ -751,89 +744,242 @@ function RegularProgramsPage() {
 
   return (
     <RoleLayout role={activeRole}>
-      <div className="mx-auto max-w-7xl space-y-6 pb-8">
-        <header className="flex flex-wrap items-start justify-between gap-4">
-          <div>{activeTab && <Link to={basePath} className="mb-3 inline-flex text-sm font-medium text-[#0f4b94] hover:underline">&larr; Back to Regular Programs</Link>}<h1 className="text-3xl font-bold tracking-tight text-slate-900">{activeTab ? programTabs.find(tab => tab.key === activeTab)?.label : 'Regular Programs'}</h1><p className="mt-2 text-sm text-slate-500">{activeTab ? 'Manage activities and related records.' : 'Feeding, family support and child health services.'}</p></div>
-          {!activeTab && <Link to={`${basePath}/records`} className="lgu-button-secondary">View All Records</Link>}
-        </header>
-        {!activeTab && <div className="grid items-stretch gap-5 md:grid-cols-2 xl:grid-cols-3">
-          {[
-            { key: 'feeding', type: 'feeding', title: 'Feeding Program', description: 'Schedules, meals and daily attendance.', icon: 'children', count: feedingPrograms.length, label: 'programs', tone: 'bg-blue-50 text-[#0f4b94]' },
-            { key: 'seminars', type: 'seminar', title: 'Parent Seminars', description: 'Sessions, participation and outcomes.', icon: 'users', count: parentSeminars.length, label: 'seminars', tone: 'bg-violet-50 text-violet-700' },
-            { key: 'health', type: 'health', title: 'Health Checkups', description: 'Child checkups, referrals and follow-ups.', icon: 'health', count: childHealthRecords.length, label: 'checkups', tone: 'bg-teal-50 text-teal-700' },
-          ].map(program => <section key={program.key} className="flex min-w-0 flex-col rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition hover:border-blue-200 hover:shadow-md">
-            <div className="flex items-center justify-between gap-3"><span className={`flex h-12 w-12 items-center justify-center rounded-xl ${program.tone}`}><AppIcon name={program.icon} className="h-6 w-6" /></span><span className="rounded-full bg-slate-50 px-3 py-1 text-xs font-medium text-slate-500">{loading ? 'Loading...' : `${program.count} ${program.label}`}</span></div>
-            <h2 className="mt-5 text-xl font-semibold text-slate-900">{program.title}</h2><p className="mb-4 mt-2 text-sm leading-6 text-slate-500">{program.description}</p>
-            <div className="mb-5 flex-1 border-t border-slate-100">{loading ? <p role="status" className="py-5 text-sm text-slate-400">Loading records...</p> : programRecords.filter(record => record.type === program.type).slice(0, 2).map(record => <div key={record.id} className="border-b border-slate-100 py-3 last:border-0"><p className="truncate text-sm font-medium text-slate-800" title={record.title}>{record.title}</p><p className="mt-1 truncate text-xs text-slate-500">{record.cdcName || 'CDC not recorded'} &middot; {record.date || 'Date not recorded'}</p><span className={`mt-2 inline-flex rounded-full px-2 py-0.5 text-xs ${statusBadgeClasses[record.status] || statusBadgeClasses.draft}`}>{formatProgramValue(record.status)}</span></div>)}{!loading && !program.count && <p className="py-5 text-sm text-slate-400">No records yet.</p>}</div>
-            <Link to={`${basePath}/${program.key}`} aria-label={`View Details: ${program.title}`} className="flex items-center justify-between rounded-xl bg-blue-50 px-4 py-3 text-sm font-semibold text-[#0f4b94] transition hover:bg-blue-100">View Details <span aria-hidden="true">&rarr;</span></Link>
-          </section>)}
-        </div>}
-        {activeTab === 'feeding' && showWorkspace && workspaceView !== 'new' && <details className="rounded-xl border border-slate-200 bg-white"><summary className="cursor-pointer px-5 py-4 text-sm font-semibold text-[#0f4b94]">Feeding Summary</summary>
-          <div className="grid gap-3 p-5 sm:grid-cols-2 xl:grid-cols-6">
-            {[
-              ['Active Programs', operationsSummary.activePrograms, 'Programs currently running.'],
-              ['Submitted Records', operationsSummary.totalPrograms, 'Program records in the system.'],
-              ['Completed Activities', operationsSummary.completedActivities, 'Completed feeding/activity days.'],
-              ['Children Served', operationsSummary.childrenServed, 'Total beneficiaries served.'],
-              ['Upcoming Schedules', operationsSummary.upcomingSchedules, 'Scheduled feeding days ahead.'],
-              ['Needs Review', operationsSummary.reviewNeeded, 'Draft or on-hold programs.'],
-            ].map(([label, value, hint]) => (
-              <div key={label} className="rounded-lg border border-slate-200 bg-slate-50 p-4">
-                <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">{label}</p>
-                <p className="mt-2 text-2xl font-semibold text-slate-950">{loading ? '...' : value}</p>
-                <p className="mt-1 text-xs font-semibold text-slate-500">{hint}</p>
-              </div>
-            ))}
+      <div className="mx-auto max-w-7xl space-y-5 pb-10">
+        <header className="flex flex-wrap items-center justify-between gap-4">
+          <div className="min-w-0">
+            {activeTab && (
+              <Link to={basePath} className="mb-2 inline-flex items-center gap-1 text-xs font-semibold text-[#0f4b94] hover:underline">
+                &larr; Back to Regular Programs
+              </Link>
+            )}
+            <h1 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">
+              {activeTab ? programTabs.find(tab => tab.key === activeTab)?.label : 'Regular Programs'}
+            </h1>
+            {!activeTab && (
+              <p className="mt-1 text-sm text-slate-500">Feeding, parent seminars, and child health.</p>
+            )}
           </div>
-        </details>}
+          {!activeTab && (
+            <Link
+              to={`${basePath}/records`}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 shadow-sm transition hover:border-blue-300 hover:text-[#0f4b94]"
+            >
+              View All Records &rarr;
+            </Link>
+          )}
+        </header>
+
+        {!activeTab && (
+          <div className="grid items-stretch gap-5 md:grid-cols-2 xl:grid-cols-3">
+            {[
+              { key: 'feeding', type: 'feeding', title: 'Feeding Program', description: 'Meals & daily attendance', icon: 'children', count: feedingPrograms.length, label: 'programs', tone: 'bg-blue-50 text-[#0f4b94]', accent: 'bg-[#0f4b94]' },
+              { key: 'seminars', type: 'seminar', title: 'Parent Seminars', description: 'Sessions & parent outcomes', icon: 'users', count: parentSeminars.length, label: 'seminars', tone: 'bg-violet-50 text-violet-700', accent: 'bg-violet-500' },
+              { key: 'health', type: 'health', title: 'Health Checkups', description: 'Screenings & follow-ups', icon: 'health', count: childHealthRecords.length, label: 'checkups', tone: 'bg-teal-50 text-teal-700', accent: 'bg-teal-500' },
+            ].map(program => {
+              const recentItems = programRecords.filter(record => record.type === program.type).slice(0, 2);
+              return (
+                <section
+                  key={program.key}
+                  className="group flex min-w-0 flex-col overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:border-blue-300/80 hover:shadow-md"
+                >
+                  <div className={`h-1 w-full ${program.accent}`} />
+                  <div className="p-5 pb-4">
+                    <div className="flex items-start justify-between gap-3">
+                      <span className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${program.tone}`}>
+                        <AppIcon name={program.icon} className="h-5 w-5" />
+                      </span>
+                      <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold tabular-nums text-slate-600">
+                        {loading ? 'Loading...' : `${program.count} ${program.label}`}
+                      </span>
+                    </div>
+                    <h2 className="mt-4 text-lg font-bold tracking-tight text-slate-900">{program.title}</h2>
+                    <p className="mt-0.5 text-xs text-slate-500">{program.description}</p>
+                  </div>
+
+                  <div className="flex-1 border-t border-slate-100 px-5">
+                    {loading ? (
+                      <p role="status" className="py-5 text-xs text-slate-400">Loading records...</p>
+                    ) : recentItems.length ? (
+                      <ul className="divide-y divide-slate-100">
+                        {recentItems.map(record => (
+                          <li key={record.id} className="flex items-center justify-between gap-3 py-3">
+                            <div className="min-w-0 flex-1">
+                              <p className="truncate text-sm font-semibold text-slate-800" title={record.title}>{record.title}</p>
+                              <p className="mt-0.5 truncate text-xs text-slate-500">
+                                {record.cdcName || '—'} &middot; {record.date || '—'}
+                              </p>
+                            </div>
+                            <span className={`shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${statusBadgeClasses[record.status] || statusBadgeClasses.draft}`}>
+                              {formatProgramValue(record.status)}
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <div className="flex min-h-[104px] items-center justify-center">
+                        <p className="text-xs font-medium text-slate-400">No records yet.</p>
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="border-t border-slate-100 bg-slate-50/70 p-3">
+                    <Link
+                      to={`${basePath}/${program.key}`}
+                      aria-label={`View Details: ${program.title}`}
+                      className="flex items-center justify-between rounded-xl px-3 py-2 text-xs font-semibold text-[#0f4b94] transition hover:bg-blue-50"
+                    >
+                      <span>View Details</span>
+                      <span aria-hidden="true" className="transition group-hover:translate-x-0.5">&rarr;</span>
+                    </Link>
+                  </div>
+                </section>
+              );
+            })}
+          </div>
+        )}
+
+        {activeTab === 'feeding' && showWorkspace && workspaceView !== 'new' && (
+          <details className="rounded-2xl border border-slate-200/90 bg-white shadow-sm">
+            <summary className="cursor-pointer px-5 py-3.5 text-sm font-semibold text-[#0f4b94]">Feeding Summary</summary>
+            <div className="grid gap-3 border-t border-slate-100 p-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
+              {[
+                ['Active Programs', operationsSummary.activePrograms],
+                ['Submitted Records', operationsSummary.totalPrograms],
+                ['Completed Days', operationsSummary.completedActivities],
+                ['Children Served', operationsSummary.childrenServed],
+                ['Upcoming', operationsSummary.upcomingSchedules],
+                ['Needs Review', operationsSummary.reviewNeeded],
+              ].map(([label, value]) => (
+                <div key={label} className="rounded-xl border border-slate-100 bg-slate-50/80 px-4 py-3">
+                  <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">{label}</p>
+                  <p className="mt-1.5 text-2xl font-bold tabular-nums text-slate-900">{loading ? '...' : value}</p>
+                </div>
+              ))}
+            </div>
+          </details>
+        )}
 
         {error ? (
-          <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-4 text-sm text-rose-700">{error}</div>
+          <div className="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-700">{error}</div>
         ) : null}
         {successMessage ? (
-          <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-4 text-sm text-emerald-700">{successMessage}</div>
+          <div className="rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-700">{successMessage}</div>
         ) : null}
         {warning ? (
-          <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-4 text-sm text-amber-700">{warning}</div>
+          <div className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-medium text-amber-700">{warning}</div>
         ) : null}
 
-        {activeTab && <nav aria-label="Program pages" className="flex flex-wrap gap-2">{programTabs.map(tab => <Link key={tab.key} to={`${basePath}/${tab.key}`} aria-current={activeTab === tab.key ? 'page' : undefined} className={`rounded-lg px-4 py-2 text-sm font-medium transition ${activeTab === tab.key ? 'bg-[#0f4b94] text-white' : 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-50'}`}>{tab.label}</Link>)}</nav>}
+        {activeTab && (
+          <nav aria-label="Program pages" className="inline-flex flex-wrap gap-1 rounded-xl bg-slate-100 p-1">
+            {programTabs.map(tab => (
+              <Link
+                key={tab.key}
+                to={`${basePath}/${tab.key}`}
+                aria-current={activeTab === tab.key ? 'page' : undefined}
+                className={`rounded-lg px-3.5 py-2 text-xs font-semibold transition sm:text-sm ${activeTab === tab.key ? 'bg-white text-[#0f4b94] shadow-sm' : 'text-slate-600 hover:text-slate-900'}`}
+              >
+                {tab.label}
+              </Link>
+            ))}
+          </nav>
+        )}
 
-        {activeTab && activeTab !== 'records' && !showWorkspace && <section className="space-y-5">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <input aria-label="Search program records" type="search" value={recordSearch} onChange={event => setRecordSearch(event.target.value)} placeholder="Search name, CDC or barangay" className="h-11 w-full rounded-xl border border-slate-200 bg-white px-4 text-sm outline-none focus:border-blue-500 sm:max-w-sm" />
-            <Link to={`${basePath}/${activeTab}?view=new`} className="lgu-button-primary">{activeTab === 'feeding' ? 'New Feeding Program' : activeTab === 'seminars' ? 'Record Seminar' : 'Record Checkup'}</Link>
-          </div>
-          {loading ? <p role="status" className="py-10 text-center text-sm text-slate-500">Loading records...</p> : <>
-            <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-              {categoryRecords.map(record => <article key={record.id} className="flex flex-col rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-                <div className="flex items-start justify-between gap-3"><span className="text-xs text-slate-500">{record.date || 'Date not recorded'}</span><span className={`rounded-full px-2.5 py-1 text-xs font-medium ${statusBadgeClasses[record.status] || statusBadgeClasses.draft}`}>{formatProgramValue(record.status)}</span></div>
-                <h2 className="mt-4 text-lg font-semibold text-slate-900">{record.title}</h2><p className="mt-1 text-sm text-slate-500">{record.cdcName || 'CDC not recorded'}</p><p className="mb-5 mt-2 text-xs text-slate-500">{record.peopleLabel}</p>
-                <div className="mt-auto flex flex-wrap items-center gap-3 border-t border-slate-100 pt-4"><button type="button" onClick={() => setSelectedRecordDetail(record)} className="text-sm font-semibold text-[#0f4b94]">View Details</button>{record.type === 'feeding' && <Link to={`${basePath}/feeding?view=tracker&program=${record.sourceId}`} className="ml-auto rounded-lg bg-blue-50 px-3 py-2 text-sm font-semibold text-[#0f4b94]">Open Tracker</Link>}</div>
-              </article>)}
+        {activeTab && activeTab !== 'records' && !showWorkspace && (
+          <section className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200/90 bg-white p-3 shadow-sm">
+              <input
+                aria-label="Search program records"
+                type="search"
+                value={recordSearch}
+                onChange={event => setRecordSearch(event.target.value)}
+                placeholder="Search name, CDC, or barangay..."
+                className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3.5 text-sm text-slate-700 outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-100 sm:max-w-sm"
+              />
+              <Link
+                to={`${basePath}/${activeTab}?view=new`}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-[#0f4b94] px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-[#0d3f7d]"
+              >
+                <span aria-hidden="true" className="text-base leading-none">+</span>
+                {activeTab === 'feeding' ? 'New Feeding Program' : activeTab === 'seminars' ? 'Record Seminar' : 'Record Checkup'}
+              </Link>
             </div>
-            {!categoryRecords.length && <div className="rounded-2xl border border-dashed border-slate-300 bg-white py-12 text-center"><p className="font-medium text-slate-700">{recordSearch ? 'No matching records' : 'No records yet'}</p><p className="mt-2 text-sm text-slate-500">{recordSearch ? 'Try another name or CDC.' : 'Use the button above to add a record.'}</p></div>}
-          </>}
-        </section>}
-        {activeTab && showWorkspace && <div className="flex items-center justify-between gap-3"><Link to={`${basePath}/${activeTab}`} className="text-sm font-medium text-[#0f4b94]">&larr; Back to {programTabs.find(tab => tab.key === activeTab)?.label}</Link><span className="text-xs text-slate-500">{workspaceView === 'new' ? 'New record' : 'Program workspace'}</span></div>}
+            {loading ? (
+              <p role="status" className="rounded-2xl border border-slate-200 bg-white py-10 text-center text-sm text-slate-500">Loading records...</p>
+            ) : (
+              <>
+                <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+                  {categoryRecords.map(record => (
+                    <article
+                      key={record.id}
+                      className="flex flex-col rounded-2xl border border-slate-200/90 bg-white p-5 shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:border-blue-300/80 hover:shadow-md"
+                    >
+                      <div className="flex items-center justify-between gap-3">
+                        <span className="text-xs font-medium text-slate-500">{record.date || '—'}</span>
+                        <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${statusBadgeClasses[record.status] || statusBadgeClasses.draft}`}>
+                          {formatProgramValue(record.status)}
+                        </span>
+                      </div>
+                      <h2 className="mt-3 text-base font-bold text-slate-900">{record.title}</h2>
+                      <p className="mt-1 truncate text-xs text-slate-500">{record.cdcName || '—'}</p>
+                      <p className="mb-4 mt-1 text-xs font-medium text-slate-600">{record.peopleLabel}</p>
+                      <div className="mt-auto flex flex-wrap items-center gap-2 border-t border-slate-100 pt-3.5">
+                        <button
+                          type="button"
+                          onClick={() => setSelectedRecordDetail(record)}
+                          className="rounded-lg px-2.5 py-1.5 text-xs font-semibold text-[#0f4b94] transition hover:bg-blue-50"
+                        >
+                          View Details
+                        </button>
+                        {record.type === 'feeding' && (
+                          <Link
+                            to={`${basePath}/feeding?view=tracker&program=${record.sourceId}`}
+                            className="ml-auto inline-flex items-center gap-1 rounded-lg bg-blue-50 px-3 py-1.5 text-xs font-semibold text-[#0f4b94] transition hover:bg-blue-100"
+                          >
+                            Open Tracker
+                          </Link>
+                        )}
+                      </div>
+                    </article>
+                  ))}
+                </div>
+                {!categoryRecords.length && (
+                  <div className="rounded-2xl border border-dashed border-slate-200 bg-white py-12 text-center">
+                    <p className="text-sm font-semibold text-slate-700">{recordSearch ? 'No matching records' : 'No records yet'}</p>
+                    <p className="mt-1 text-xs text-slate-500">{recordSearch ? 'Try another search term.' : 'Add your first record above.'}</p>
+                  </div>
+                )}
+              </>
+            )}
+          </section>
+        )}
+
+        {activeTab && showWorkspace && (
+          <div className="flex items-center justify-between gap-3">
+            <Link to={`${basePath}/${activeTab}`} className="inline-flex items-center gap-1 text-xs font-semibold text-[#0f4b94] hover:underline">
+              &larr; Back to {programTabs.find(tab => tab.key === activeTab)?.label}
+            </Link>
+            <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-semibold text-slate-600">
+              {workspaceView === 'new' ? 'New record' : 'Workspace'}
+            </span>
+          </div>
+        )}
 
         {activeTab === 'feeding' && showWorkspace ? (
         <section className="space-y-4">
           {workspaceView !== 'new' && <>
-          <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+          <div className="rounded-2xl border border-slate-200/90 bg-white p-4 shadow-sm">
             <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
               <div>
-                <p className="text-xs font-semibold uppercase tracking-wide text-[#0f4b94]">Feeding Program</p>
-                <h2 className="mt-1 text-xl font-semibold text-slate-950">Tracker and Actions</h2>
+                <h2 className="text-lg font-bold text-slate-900">Feeding Tracker</h2>
               </div>
               <div className="flex flex-wrap gap-2">
-                <button type="button" onClick={() => navigate(`${basePath}/feeding?view=new`)} className="lgu-button-primary px-4 py-2 text-xs">
+                <button type="button" onClick={() => navigate(`${basePath}/feeding?view=new`)} className="inline-flex items-center gap-1 rounded-xl bg-[#0f4b94] px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-[#0d3f7d]">
                   New Feeding Program
                 </button>
-                <button type="button" onClick={() => setShowFeedingAlerts((current) => !current)} className="lgu-button-secondary px-4 py-2 text-xs">
+                <button type="button" onClick={() => setShowFeedingAlerts((current) => !current)} className="rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-50">
                   Alerts ({monitoring?.watchlist?.length || 0})
                 </button>
-                <button type="button" onClick={() => setShowFeedingSchedule((current) => !current)} className="lgu-button-secondary px-4 py-2 text-xs">
+                <button type="button" onClick={() => setShowFeedingSchedule((current) => !current)} className="rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-50">
                   Schedule / History
                 </button>
               </div>
@@ -1032,17 +1178,16 @@ function RegularProgramsPage() {
         ) : null}
 
         {activeTab === 'feeding' && showWorkspace && workspaceView !== 'new' ? (
-        <section className={`rounded-xl border border-slate-200 bg-white p-5 shadow-sm ${isFeedingFocus ? 'notification-focus-ring' : ''}`}>
-          <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+        <section className={`rounded-2xl border border-slate-200/90 bg-white p-5 shadow-sm ${isFeedingFocus ? 'notification-focus-ring' : ''}`}>
+          <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
             <div>
-              <h2 className="text-xl font-semibold text-slate-900">Feeding Program Tracker</h2>
-              <p className="mt-1 text-sm font-semibold text-slate-500">Choose a program, then record days or review progress.</p>
+              <h2 className="text-lg font-bold text-slate-900">Feeding Program Tracker</h2>
             </div>
-            <div className="flex flex-col gap-3 sm:flex-row">
+            <div className="flex flex-col gap-2.5 sm:flex-row">
               <select
                 value={selectedProgramId}
                 onChange={(event) => setSelectedProgramId(event.target.value)}
-                aria-label="Feeding program" className="w-full min-w-0 sm:w-64 rounded-xl border border-slate-300 px-4 py-3 outline-none transition focus:border-sky-500"
+                aria-label="Feeding program" className="h-10 w-full min-w-0 rounded-xl border border-slate-200 bg-white px-3.5 text-sm outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-100 sm:w-64"
               >
                 <option value="">Select a feeding program</option>
                 {feedingPrograms.map((program) => (
@@ -1055,7 +1200,7 @@ function RegularProgramsPage() {
                 type="button"
                 onClick={handleSyncSchedule}
                 disabled={!selectedProgram}
-                className="rounded-2xl border border-slate-300 px-4 py-3 text-sm font-semibold text-slate-700 transition hover:border-sky-400 hover:text-sky-700 disabled:cursor-not-allowed disabled:opacity-60"
+                className="h-10 rounded-xl border border-slate-200 bg-white px-4 text-xs font-semibold text-slate-700 transition hover:border-blue-300 hover:text-[#0f4b94] disabled:cursor-not-allowed disabled:opacity-50"
               >
                 Sync Schedule
               </button>
@@ -1063,7 +1208,7 @@ function RegularProgramsPage() {
                 type="button"
                 onClick={() => setShowDayRecordForm((current) => !current)}
                 disabled={!selectedProgram}
-                className="rounded-2xl bg-slate-900 px-4 py-3 text-sm font-semibold text-white transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-60"
+                className="h-10 rounded-xl bg-slate-900 px-4 text-xs font-semibold text-white transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {showDayRecordForm ? 'Hide Day Form' : 'Record Day'}
               </button>
@@ -1690,33 +1835,34 @@ function RegularProgramsPage() {
         ) : null}
 
         {activeTab === 'records' ? (
-          <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-            <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
-              <div>
-                <p className="text-sm uppercase tracking-wide text-[#0f4b94]">Program Records</p>
-                <h2 className="mt-2 text-2xl font-semibold text-slate-950">Program Logbook</h2>
-                <p className="mt-2 text-sm text-slate-500">Search and review recorded activities.</p>
+          <section className="overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-sm">
+            <div className="flex flex-col gap-4 border-b border-slate-100 p-5 lg:flex-row lg:items-center lg:justify-between">
+              <div className="flex items-center gap-2.5">
+                <h2 className="text-lg font-bold text-slate-900">Program Logbook</h2>
+                <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-semibold tabular-nums text-slate-600">
+                  {visibleProgramRecords.length}
+                </span>
               </div>
-              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
                 <input
                   type="search"
                   value={recordSearch}
                   onChange={(event) => setRecordSearch(event.target.value)}
                   placeholder="Search CDC, barangay, child..."
-                  className="rounded-lg border border-slate-300 bg-white px-4 py-3 text-sm font-semibold text-slate-700 outline-none transition focus:border-sky-500"
+                  className="h-10 rounded-xl border border-slate-200 bg-white px-3.5 text-xs font-medium text-slate-700 outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
                 />
                 <input
                   type="date"
                   value={recordDateFilter}
                   onChange={(event) => setRecordDateFilter(event.target.value)}
-                  className="rounded-lg border border-slate-300 bg-white px-4 py-3 text-sm font-semibold text-slate-700 outline-none transition focus:border-sky-500"
+                  className="h-10 rounded-xl border border-slate-200 bg-white px-3 text-xs font-medium text-slate-700 outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
                 />
                 <select
                   value={programTypeFilter}
                   onChange={(event) => setProgramTypeFilter(event.target.value)}
-                  className="rounded-lg border border-slate-300 bg-white px-4 py-3 text-sm font-semibold text-slate-700"
+                  className="h-10 rounded-xl border border-slate-200 bg-white px-3 text-xs font-medium text-slate-700 outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
                 >
-                  <option value="all">All program types</option>
+                  <option value="all">All types</option>
                   <option value="feeding">Feeding Program</option>
                   <option value="seminar">Parent Seminar</option>
                   <option value="health">Health Checkups</option>
@@ -1724,7 +1870,7 @@ function RegularProgramsPage() {
                 <select
                   value={recordFilter}
                   onChange={(event) => setRecordFilter(event.target.value)}
-                  className="rounded-lg border border-slate-300 bg-white px-4 py-3 text-sm font-semibold text-slate-700"
+                  className="h-10 rounded-xl border border-slate-200 bg-white px-3 text-xs font-medium text-slate-700 outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
                 >
                   <option value="all">All statuses</option>
                   <option value="draft">Draft</option>
@@ -1741,15 +1887,15 @@ function RegularProgramsPage() {
                 </select>
               </div>
             </div>
-            <div className="mt-5 overflow-x-auto rounded-xl border border-slate-200">
-              <table className="min-w-[1080px] text-sm">
+            <div className="overflow-x-auto">
+              <table className="min-w-[1040px] text-sm">
                 <thead>
                   <tr>
                     <th>Program No.</th>
-                    <th>Program Type</th>
+                    <th>Program</th>
                     <th>CDC / Barangay</th>
-                    <th>Date Conducted</th>
-                    <th>Child / Participants</th>
+                    <th>Date</th>
+                    <th>Participants</th>
                     <th>Recorded By</th>
                     <th>Status</th>
                     <th>Reviewed By</th>
@@ -1758,25 +1904,25 @@ function RegularProgramsPage() {
                 </thead>
                 <tbody>
                   {visibleProgramRecords.map((record) => (
-                    <tr key={record.id} className="hover:bg-slate-50">
-                      <td className="font-semibold text-slate-900">PRG-{String(record.sourceId).padStart(4, '0')}</td>
+                    <tr key={record.id} className="hover:bg-slate-50/80">
+                      <td className="font-semibold tabular-nums text-slate-700">PRG-{String(record.sourceId).padStart(4, '0')}</td>
                       <td>
-                        <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-700">{record.programType}</span>
-                        <p className="mt-1 font-bold text-slate-800">{record.title}</p>
+                        <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-semibold text-slate-600">{record.programType}</span>
+                        <p className="mt-1 font-semibold text-slate-900">{record.title}</p>
                       </td>
-                      <td><p className="font-bold text-slate-800">{record.cdcName || 'Not recorded'}</p><p className="text-xs text-slate-500">{record.barangayName || 'No barangay'}</p></td>
-                      <td>{record.date || 'Not recorded'}</td>
-                      <td>{record.peopleLabel}</td>
-                      <td>{record.submittedBy}</td>
-                      <td><span className={`rounded-full px-3 py-1 text-xs font-semibold uppercase ${statusBadgeClasses[record.status] || statusBadgeClasses.active}`}>{formatProgramValue(record.status)}</span></td>
-                      <td>{record.reviewedBy}</td>
+                      <td><p className="font-semibold text-slate-800">{record.cdcName || '—'}</p><p className="text-xs text-slate-500">{record.barangayName || '—'}</p></td>
+                      <td className="tabular-nums text-slate-600">{record.date || '—'}</td>
+                      <td className="text-slate-600">{record.peopleLabel}</td>
+                      <td className="text-slate-600">{record.submittedBy}</td>
+                      <td><span className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${statusBadgeClasses[record.status] || statusBadgeClasses.active}`}>{formatProgramValue(record.status)}</span></td>
+                      <td className="text-slate-600">{record.reviewedBy}</td>
                       <td>
                         <button
                           type="button"
                           onClick={() => setSelectedRecordDetail(record)}
-                          className="lgu-button-secondary px-3 py-2 text-xs"
+                          className="rounded-lg bg-blue-50 px-3 py-1.5 text-xs font-semibold text-[#0f4b94] transition hover:bg-blue-100"
                         >
-                          View Details
+                          Details
                         </button>
                       </td>
                     </tr>
@@ -1784,8 +1930,8 @@ function RegularProgramsPage() {
                 </tbody>
               </table>
               {!visibleProgramRecords.length ? (
-                <div className="lgu-empty-state m-4">
-                  No {programTypeLabels[programTypeFilter]?.toLowerCase() || 'program'} records match the selected filters.
+                <div className="py-10 text-center text-sm text-slate-500">
+                  No matching records.
                 </div>
               ) : null}
             </div>
@@ -1838,19 +1984,16 @@ function RegularProgramsPage() {
 
 function ProgramPreviewCard({ title, rows }) {
   return (
-    <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
-      <p className="text-sm uppercase tracking-wide text-[#0f4b94]">Official Preview</p>
-      <h2 className="mt-2 text-2xl font-semibold text-slate-950">{title}</h2>
-      <div className="mt-5 overflow-hidden rounded-xl border border-slate-200">
+    <section className="rounded-2xl border border-slate-200/90 bg-white p-5 shadow-sm">
+      <p className="text-[11px] font-semibold uppercase tracking-wider text-[#0f4b94]">Preview</p>
+      <h2 className="mt-1 text-lg font-bold text-slate-900">{title}</h2>
+      <div className="mt-4 overflow-hidden rounded-xl border border-slate-200/80">
         {rows.map(([label, value]) => (
-          <div key={label} className="grid border-b border-slate-200 last:border-b-0 sm:grid-cols-[0.38fr_0.62fr]">
-            <div className="bg-slate-50 px-4 py-3 text-sm font-semibold text-slate-600">{label}</div>
-            <div className="px-4 py-3 text-sm font-semibold text-slate-900">{value}</div>
+          <div key={label} className="grid border-b border-slate-100 last:border-b-0 sm:grid-cols-[0.4fr_0.6fr]">
+            <div className="bg-slate-50/80 px-4 py-2.5 text-xs font-semibold text-slate-500">{label}</div>
+            <div className="px-4 py-2.5 text-sm font-medium text-slate-900">{value}</div>
           </div>
         ))}
-      </div>
-      <div className="mt-4 rounded-lg border border-blue-100 bg-blue-50 p-4 text-sm text-blue-900">
-        This preview will help verify the activity details before saving the coordination record.
       </div>
     </section>
   );
@@ -1899,31 +2042,40 @@ function formatProgramValue(value) {
 
 function ProgramRecordDetailModal({ record, onClose, onOpenSource }) {
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4">
-      <section className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-xl bg-white p-6 shadow-2xl">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-wide text-[#0f4b94]">{record.programType}</p>
-            <h2 className="mt-2 text-2xl font-semibold text-slate-950">{record.title}</h2>
-            <p className="mt-2 text-sm font-semibold text-slate-500">
-              This record is shown from the original {record.programType.toLowerCase()} source.
-            </p>
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-sm"
+      onClick={(event) => { if (event.target === event.currentTarget) onClose(); }}
+    >
+      <section
+        role="dialog"
+        aria-modal="true"
+        aria-label={record.title}
+        className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl"
+      >
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="min-w-0">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-[#0f4b94]">{record.programType}</p>
+            <h2 className="mt-1 text-xl font-bold text-slate-900">{record.title}</h2>
           </div>
-          <span className={`w-fit rounded-full px-3 py-1 text-xs font-semibold uppercase ${statusBadgeClasses[record.status] || statusBadgeClasses.active}`}>
+          <span className={`shrink-0 rounded-full px-3 py-1 text-xs font-semibold ${statusBadgeClasses[record.status] || statusBadgeClasses.active}`}>
             {formatProgramValue(record.status)}
           </span>
         </div>
-        <div className="mt-5 overflow-hidden rounded-xl border border-slate-200">
+        <div className="mt-5 overflow-hidden rounded-xl border border-slate-200/80">
           {record.detailRows.map(([label, value]) => (
-            <div key={label} className="grid border-b border-slate-200 last:border-b-0 sm:grid-cols-[0.42fr_0.58fr]">
-              <div className="bg-slate-50 px-4 py-3 text-sm font-semibold text-slate-600">{label}</div>
-              <div className="px-4 py-3 text-sm font-semibold text-slate-900">{value || 'Not recorded'}</div>
+            <div key={label} className="grid border-b border-slate-100 last:border-b-0 sm:grid-cols-[0.4fr_0.6fr]">
+              <div className="bg-slate-50/80 px-4 py-2.5 text-xs font-semibold text-slate-500">{label}</div>
+              <div className="px-4 py-2.5 text-sm font-medium text-slate-900">{value || '—'}</div>
             </div>
           ))}
         </div>
-        <div className="mt-5 flex flex-col justify-end gap-3 sm:flex-row">
-          <button type="button" onClick={onClose} className="lgu-button-secondary">Close</button>
-          <button type="button" onClick={onOpenSource} className="lgu-button-primary">Open Source Record</button>
+        <div className="mt-5 flex flex-col justify-end gap-2.5 sm:flex-row">
+          <button type="button" onClick={onClose} className="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50">
+            Close
+          </button>
+          <button type="button" onClick={onOpenSource} className="rounded-xl bg-[#0f4b94] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-[#0d3f7d]">
+            Open Record
+          </button>
         </div>
       </section>
     </div>
@@ -2017,25 +2169,31 @@ function ProgramReviewModal({
   if (!modalContent) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4">
-      <section className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-xl bg-white p-6 shadow-2xl">
-        <p className="text-xs font-semibold uppercase tracking-wide text-[#0f4b94]">{modalContent.kicker}</p>
-        <h2 className="mt-2 text-2xl font-semibold text-slate-950">{modalContent.title}</h2>
-        <p className="mt-2 text-sm leading-6 text-slate-600">{modalContent.message}</p>
-        <div className="mt-5 overflow-hidden rounded-xl border border-slate-200">
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-sm"
+      onClick={(event) => { if (event.target === event.currentTarget && !saving) onCancel(); }}
+    >
+      <section
+        role="dialog"
+        aria-modal="true"
+        aria-label={modalContent.title}
+        className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl"
+      >
+        <p className="text-[11px] font-semibold uppercase tracking-wider text-[#0f4b94]">{modalContent.kicker}</p>
+        <h2 className="mt-1 text-xl font-bold text-slate-900">{modalContent.title}</h2>
+        <div className="mt-4 overflow-hidden rounded-xl border border-slate-200/80">
           {modalContent.rows.map(([label, value]) => (
-            <div key={label} className="grid border-b border-slate-200 last:border-b-0 sm:grid-cols-[0.42fr_0.58fr]">
-              <div className="bg-slate-50 px-4 py-3 text-sm font-semibold text-slate-600">{label}</div>
-              <div className="px-4 py-3 text-sm font-semibold text-slate-900">{value}</div>
+            <div key={label} className="grid border-b border-slate-100 last:border-b-0 sm:grid-cols-[0.4fr_0.6fr]">
+              <div className="bg-slate-50/80 px-4 py-2.5 text-xs font-semibold text-slate-500">{label}</div>
+              <div className="px-4 py-2.5 text-sm font-medium text-slate-900">{value}</div>
             </div>
           ))}
         </div>
-        <div className="mt-5 rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm font-semibold text-amber-900">
-          Attachments such as attendance sheets, photos, certificates, or signed forms may be kept as supporting evidence for office records.
-        </div>
-        <div className="mt-5 flex justify-end gap-3">
-          <button type="button" onClick={onCancel} className="lgu-button-secondary">Cancel</button>
-          <button type="button" onClick={onConfirm} disabled={saving} className="lgu-button-primary">
+        <div className="mt-5 flex justify-end gap-2.5">
+          <button type="button" onClick={onCancel} className="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50">
+            Cancel
+          </button>
+          <button type="button" onClick={onConfirm} disabled={saving} className="rounded-xl bg-[#0f4b94] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-[#0d3f7d] disabled:opacity-60">
             {saving ? 'Saving...' : modalContent.confirm}
           </button>
         </div>
