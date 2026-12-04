@@ -1,3 +1,4 @@
+from django.core.cache import cache
 from django.db.models import Sum
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated
@@ -5,11 +6,25 @@ from rest_framework.response import Response
 from core.models import CDC, Barangay, ReportDraft
 from core.services.activity_log_service import ActivityLogService
 from core.services.notification_service import NotificationService
+from core.services.population_request_service import process_reminders, process_schedules
 from core.services.reminder_service import ReminderService
+
+
+def _maybe_run_population_automation(user):
+    if user.role not in ('admin', 'staff', 'cho', 'planning', 'city_planning'):
+        return
+    # Run at most once per hour per process so Render Free triggers recurring schedules/reminders automatically.
+    if cache.add('cswdo_population_schedule_tick', True, 3600):
+        try:
+            process_schedules()
+            process_reminders()
+        except Exception:
+            cache.delete('cswdo_population_schedule_tick')
 
 @api_view(['GET'])
 @permission_classes([IsAuthenticated])
 def dashboard_summary(request):
+    _maybe_run_population_automation(request.user)
     centers = CDC.objects.all()
     drafts = ReportDraft.objects.filter(user=request.user)
     if request.user.role == 'cdw':

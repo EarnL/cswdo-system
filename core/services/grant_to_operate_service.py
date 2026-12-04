@@ -6,9 +6,12 @@ class GrantToOperateService:
     @staticmethod
     def get_status(cdc):
         today = timezone.localdate()
-        latest_request = cdc.accreditation_requests.first()
-        latest_authority = cdc.authority_documents.filter(document_type='authority_to_operate').first()
-        latest_permit = cdc.permit_records.first()
+        requests = list(cdc.accreditation_requests.all())
+        latest_request = requests[0] if requests else None
+        authorities = list(cdc.authority_documents.all())
+        latest_authority = next((doc for doc in authorities if doc.document_type == 'authority_to_operate'), None)
+        permits = list(cdc.permit_records.all())
+        latest_permit = permits[0] if permits else None
 
         has_approved_request = bool(latest_request and latest_request.status == 'approved')
         has_valid_license = bool(cdc.license_number and cdc.license_expiry_date and cdc.license_expiry_date >= today)

@@ -282,7 +282,7 @@ class PopulationDataViewSet(viewsets.ModelViewSet):
         if request.user.role != 'cho' or (not submission.data_request_id and submission.submitted_by_id != request.user.id):
             return Response({'error': 'Only the CHO user who submitted this file can resubmit it.'},
                           status=status.HTTP_403_FORBIDDEN)
-        if submission.status != 'returned_to_cho':
+        if submission.status not in ('returned_to_cho', 'rejected_by_admin'):
             return Response({'error': 'Only returned population files can be resubmitted.'},
                           status=status.HTTP_400_BAD_REQUEST)
 
@@ -434,6 +434,7 @@ class PopulationDataViewSet(viewsets.ModelViewSet):
         }, status=status.HTTP_200_OK)
 
     @action(detail=True, methods=['post'])
+    @transaction.atomic
     def reject_population_data(self, request, pk=None):
         """CSWDO Admin rejects a forwarded population submission."""
         if request.user.role != 'admin':
@@ -447,15 +448,18 @@ class PopulationDataViewSet(viewsets.ModelViewSet):
 
         remarks = str(request.data.get('remarks') or '').strip()
         submission.status = 'rejected_by_admin'
-        submission.save(update_fields=['status', 'status_updated_on'])
+        submission.revision_remarks = remarks or 'Rejected by CSWDO Admin; please review and submit a corrected file.'
+        submission.save(update_fields=['status', 'revision_remarks', 'status_updated_on'])
         self._add_history(
             submission,
             'rejected_by_admin',
-            'CSWDO Admin rejected this forwarded population data.',
+            'CSWDO Admin rejected this forwarded population data and returned it for correction.',
             user=request.user,
             remarks=remarks,
-            current_location='History',
+            current_location='CHO' if submission.data_request_id else 'History',
         )
+        if submission.data_request_id:
+            change_request_state(submission, 'needs_revision')
 
         return Response(self.get_serializer(submission).data, status=status.HTTP_200_OK)
 

@@ -132,8 +132,8 @@ def _status_for_bool(value):
     return ('meets', 0) if value else ('below', -100)
 
 
-def _cdc_context(cdc):
-    reports = list(Report.objects.filter(cdc=cdc).order_by('-year', '-quarter', '-submitted_on'))
+def _cdc_context(cdc, metrics_by_barangay=None, gaps_by_barangay=None):
+    reports = list(cdc.report_set.all())
     report_count = len(reports)
     on_time_rate = (
         (sum(1 for report in reports if report.is_on_time) / report_count) * 100
@@ -146,11 +146,11 @@ def _cdc_context(cdc):
         else 0
     )
     recent_training_cutoff = timezone.localdate() - timedelta(days=730)
-    active_staff_profiles = cdc.staff_profiles.filter(employment_status='active')
-    active_primary_caregivers = active_staff_profiles.filter(is_primary_caregiver=True).count()
-    qualified_staff_profiles = active_staff_profiles.filter(is_qualified=True).count()
-    recent_staff_training_count = cdc.staff_training_records.filter(completed_on__gte=recent_training_cutoff).count()
-    teaching_staff = active_primary_caregivers or (1 if cdc.assigned_cdw else 0)
+    active_staff_profiles = [item for item in cdc.staff_profiles.all() if item.employment_status == 'active']
+    active_primary_caregivers = sum(1 for item in active_staff_profiles if item.is_primary_caregiver)
+    qualified_staff_profiles = sum(1 for item in active_staff_profiles if item.is_qualified)
+    recent_staff_training_count = sum(1 for item in cdc.staff_training_records.all() if item.completed_on and item.completed_on >= recent_training_cutoff)
+    teaching_staff = active_primary_caregivers or (1 if cdc.assigned_cdw_id else 0)
 
     supervision_ratio_ok = True
     if teaching_staff > 0:
@@ -158,27 +158,37 @@ def _cdc_context(cdc):
     elif cdc.current_enrollment > 0:
         supervision_ratio_ok = False
 
-    latest_authority_document = cdc.authority_documents.all().first()
-    latest_permit_record = cdc.permit_records.all().first()
-    latest_annual_evaluation = cdc.annual_evaluations.all().first()
-    latest_supervisory_visit = cdc.supervisory_visits.all().first()
-    latest_emergency_readiness = cdc.emergency_readiness_records.all().first()
-    latest_child_protection = cdc.child_protection_records.all().first()
-    latest_physical_environment = cdc.physical_environment_assessments.all().first()
-    latest_interaction_observation = cdc.interaction_observations.all().first()
-    latest_curriculum_plan = cdc.curriculum_plans.all().first()
-    latest_staff_schedule = cdc.staff_schedules.all().first()
-    has_child_health_record = cdc.child_health_records.exists()
-    has_child_assessment_record = cdc.child_assessment_records.exists()
-    child_profiles = Child.objects.filter(cdc=cdc)
-    enrolled_child_count = child_profiles.filter(current_status='enrolled').count()
-    guardian_information_recorded = child_profiles.filter(guardian_name__gt='').exists()
+    def _first_prefetched(manager):
+        items = list(manager.all())
+        return items[0] if items else None
+
+    latest_authority_document = _first_prefetched(cdc.authority_documents)
+    latest_permit_record = _first_prefetched(cdc.permit_records)
+    latest_annual_evaluation = _first_prefetched(cdc.annual_evaluations)
+    latest_supervisory_visit = _first_prefetched(cdc.supervisory_visits)
+    latest_emergency_readiness = _first_prefetched(cdc.emergency_readiness_records)
+    latest_child_protection = _first_prefetched(cdc.child_protection_records)
+    latest_physical_environment = _first_prefetched(cdc.physical_environment_assessments)
+    latest_interaction_observation = _first_prefetched(cdc.interaction_observations)
+    latest_curriculum_plan = _first_prefetched(cdc.curriculum_plans)
+    latest_staff_schedule = _first_prefetched(cdc.staff_schedules)
+    has_child_health_record = bool(list(cdc.child_health_records.all()))
+    has_child_assessment_record = bool(list(cdc.child_assessment_records.all()))
+    child_profiles = list(cdc.child_set.all())
+    enrolled_child_count = sum(1 for child in child_profiles if child.current_status == 'enrolled')
+    guardian_information_recorded = any(bool(child.guardian_name) for child in child_profiles)
     parent_community_report_submitted = any(
         getattr(report, 'report_type', '') == 'parent_community'
         for report in reports
     )
-    population_metrics = DataIntegrationService.get_current_population_metrics(cdc.barangay) if cdc.barangay_id else None
-    gap_analysis = DataIntegrationService.get_current_gap_analysis(cdc.barangay) if cdc.barangay_id else None
+    if metrics_by_barangay is not None:
+        population_metrics = metrics_by_barangay.get(cdc.barangay_id)
+    else:
+        population_metrics = DataIntegrationService.get_current_population_metrics(cdc.barangay) if cdc.barangay_id else None
+    if gaps_by_barangay is not None:
+        gap_analysis = gaps_by_barangay.get(cdc.barangay_id)
+    else:
+        gap_analysis = DataIntegrationService.get_current_gap_analysis(cdc.barangay) if cdc.barangay_id else None
 
     is_public_style = cdc.building_type in {'owned', 'barangay', 'school'}
     authority_document_on_file = bool(latest_authority_document or cdc.license_number or is_public_style)
@@ -242,8 +252,8 @@ def _cdc_context(cdc):
         and latest_interaction_observation.routines_and_transitions_supportive
     )
     teacher_count = latest_staff_schedule.teacher_count if latest_staff_schedule else active_primary_caregivers
-    assistant_count = latest_staff_schedule.assistant_count if latest_staff_schedule else active_staff_profiles.filter(role_type='assistant').count()
-    trained_adult_count = latest_staff_schedule.trained_adult_count if latest_staff_schedule else active_staff_profiles.filter(first_aid_certified=True).count()
+    assistant_count = latest_staff_schedule.assistant_count if latest_staff_schedule else sum(1 for item in active_staff_profiles if item.role_type == 'assistant')
+    trained_adult_count = latest_staff_schedule.trained_adult_count if latest_staff_schedule else sum(1 for item in active_staff_profiles if item.first_aid_certified)
     if cdc.current_enrollment == 0:
         ratio_rule_compliant = True
     elif teacher_count > 0 and cdc.current_enrollment <= teacher_count * 10:
@@ -263,7 +273,7 @@ def _cdc_context(cdc):
         'on_time_rate': round(on_time_rate, 1),
         'completeness_rate': round(completeness_rate, 1),
         'teaching_staff': teaching_staff,
-        'has_staff_profile': active_staff_profiles.exists(),
+        'has_staff_profile': bool(active_staff_profiles),
         'qualified_staff_profiles': qualified_staff_profiles,
         'recent_staff_training_count': recent_staff_training_count,
         'supervision_ratio_ok': supervision_ratio_ok,
@@ -271,7 +281,7 @@ def _cdc_context(cdc):
         'program_offered': any([cdc.offers_toddler_care, cdc.offers_preschool]),
         'operating_schedule_documented': bool(cdc.operating_days and cdc.operating_hours),
         'capacity_documented': bool((cdc.max_capacity or 0) > 0 or (cdc.capacity_per_session or 0) > 0),
-        'child_profiles_recorded': child_profiles.exists() or enrolled_child_count > 0,
+        'child_profiles_recorded': bool(child_profiles) or enrolled_child_count > 0,
         'guardian_information_recorded': guardian_information_recorded,
         'parent_community_report_submitted': parent_community_report_submitted,
         'current_population_basis_connected': population_metrics is not None,
@@ -484,8 +494,8 @@ def _build_area_result(area, cdc, context):
     }
 
 
-def _build_cdc_comparison(cdc):
-    context = _cdc_context(cdc)
+def _build_cdc_comparison(cdc, metrics_by_barangay=None, gaps_by_barangay=None):
+    context = _cdc_context(cdc, metrics_by_barangay, gaps_by_barangay)
     area_results = [_build_area_result(area, cdc, context) for area in STANDARD_AREAS]
     measurable_areas = [area for area in area_results if area['score'] is not None]
     overall_compliance = round(
@@ -605,11 +615,46 @@ def _aggregate_barangay(barangay, cdc_rows):
 
 @api_view(['GET'])
 def benchmark_comparison(request):
+    from core.models import AcademicYear, BarangayPopulationMetrics, ChildrenGapAnalysis
+
     barangays = list(Barangay.objects.all().order_by('name'))
-    centers = CDC.objects.select_related('barangay').all()
+    centers = CDC.objects.select_related('barangay', 'assigned_cdw').prefetch_related(
+        'report_set',
+        'staff_profiles',
+        'staff_training_records',
+        'authority_documents',
+        'permit_records',
+        'annual_evaluations',
+        'supervisory_visits',
+        'emergency_readiness_records',
+        'child_protection_records',
+        'physical_environment_assessments',
+        'interaction_observations',
+        'curriculum_plans',
+        'staff_schedules',
+        'child_health_records',
+        'child_assessment_records',
+        'child_set',
+    ).all()
     if request.user.role == 'cdw':
         centers = centers.filter(assigned_cdw=request.user)
-    cdc_rows = [_build_cdc_comparison(cdc) for cdc in centers]
+    academic_year = AcademicYear.get_current()
+    metrics_by_barangay = {
+        m.barangay_id: m
+        for m in BarangayPopulationMetrics.objects.filter(
+            academic_year=academic_year,
+            source_submission__status='current_basis',
+            children_3_4__isnull=False,
+        )
+    }
+    gaps_by_barangay = {
+        g.barangay_id: g
+        for g in ChildrenGapAnalysis.objects.filter(
+            academic_year=academic_year,
+            population_metrics_id__in=[m.id for m in metrics_by_barangay.values()],
+        )
+    }
+    cdc_rows = [_build_cdc_comparison(cdc, metrics_by_barangay, gaps_by_barangay) for cdc in centers]
 
     barangay_comparison = []
     for barangay in barangays:

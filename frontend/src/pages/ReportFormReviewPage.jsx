@@ -259,7 +259,14 @@ function ReportFormReviewPage() {
         </div>
 
         {!generatedSummary ? <div className="mx-6 mt-4 rounded-2xl border border-slate-200 bg-white p-4">
-          <p className="text-[11px] font-black uppercase tracking-wide text-slate-500">Review Timeline</p>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-[11px] font-black uppercase tracking-wide text-slate-500">Review Timeline</p>
+            {currentRole === 'admin' ? (
+              <span className="rounded-lg border border-blue-200 bg-blue-50 px-3 py-1 text-xs font-bold text-[#0f4b94]">
+                Reviewed by CSWDO Staff; Admin views approved reports.
+              </span>
+            ) : null}
+          </div>
           <div className="mt-4 grid gap-3 md:grid-cols-3">
             {timelineItems(report).map((item) => (
               <div key={item.label} className={`rounded-xl border p-3 ${item.done ? 'border-emerald-200 bg-emerald-50' : 'border-slate-200 bg-slate-50'}`}>

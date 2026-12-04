@@ -106,20 +106,33 @@ class CDCSerializer(serializers.ModelSerializer):
         read_only_fields = ('is_accredited', 'accreditation_status', 'license_number',
             'license_expiry_date', 'accreditation_date', 'accredited_by', 'accreditation_notes')
 
+    def _items(self, manager):
+        return list(manager.all())
+
+    def _first(self, manager):
+        items = self._items(manager)
+        return items[0] if items else None
+
     def _serialize_latest(self, manager, serializer_class):
-        instance = manager.all().first()
+        instance = self._first(manager)
         if not instance:
             return None
         return serializer_class(instance, context=self.context).data
 
+    def _cached_grant_status(self, obj):
+        cache = self.context.setdefault('_grant_status_cache', {})
+        if obj.pk not in cache:
+            cache[obj.pk] = GrantToOperateService.get_status(obj)
+        return cache[obj.pk]
+
     def get_grant_to_operate_status(self, obj):
-        return GrantToOperateService.get_status(obj)
+        return self._cached_grant_status(obj)
 
     def get_has_valid_grant_to_operate(self, obj):
         return GrantToOperateService.has_valid_grant(obj)
 
     def get_grant_to_operate_guide(self, obj):
-        status = GrantToOperateService.get_status(obj)
+        status = self._cached_grant_status(obj)
         return {
             'title': status['label'],
             'next_step': status['next_step'],
@@ -145,27 +158,27 @@ class CDCSerializer(serializers.ModelSerializer):
         return self._serialize_latest(obj.supervisory_visits, SupervisoryVisitSerializer)
 
     def get_authority_documents_count(self, obj):
-        return obj.authority_documents.count()
+        return len(self._items(obj.authority_documents))
 
     def get_supporting_documents_count(self, obj):
-        authority_files = obj.authority_documents.exclude(file='').filter(file__isnull=False).count()
-        permit_files = obj.permit_records.exclude(inspection_report_file='').filter(inspection_report_file__isnull=False).count()
+        authority_files = sum(1 for item in self._items(obj.authority_documents) if item.file)
+        permit_files = sum(1 for item in self._items(obj.permit_records) if item.inspection_report_file)
         return authority_files + permit_files
 
     def get_permit_records_count(self, obj):
-        return obj.permit_records.count()
+        return len(self._items(obj.permit_records))
 
     def get_annual_evaluations_count(self, obj):
-        return obj.annual_evaluations.count()
+        return len(self._items(obj.annual_evaluations))
 
     def get_supervisory_visits_count(self, obj):
-        return obj.supervisory_visits.count()
+        return len(self._items(obj.supervisory_visits))
 
     def get_compliance_snapshot(self, obj):
-        latest_permit = obj.permit_records.first()
-        latest_evaluation = obj.annual_evaluations.first()
-        latest_visit = obj.supervisory_visits.first()
-        has_authority_document = obj.authority_documents.exists()
+        latest_permit = self._first(obj.permit_records)
+        latest_evaluation = self._first(obj.annual_evaluations)
+        latest_visit = self._first(obj.supervisory_visits)
+        has_authority_document = bool(self._items(obj.authority_documents))
         has_active_permit = bool(latest_permit and latest_permit.is_active)
         has_recent_evaluation = latest_evaluation is not None
         has_recent_supervisory_visit = latest_visit is not None
@@ -212,25 +225,25 @@ class CDCSerializer(serializers.ModelSerializer):
         return self._serialize_latest(obj.child_protection_records, ChildProtectionRecordSerializer)
 
     def get_child_health_records_count(self, obj):
-        return obj.child_health_records.count()
+        return len(self._items(obj.child_health_records))
 
     def get_emergency_readiness_count(self, obj):
-        return obj.emergency_readiness_records.count()
+        return len(self._items(obj.emergency_readiness_records))
 
     def get_safety_incidents_count(self, obj):
-        return obj.safety_incidents.count()
+        return len(self._items(obj.safety_incidents))
 
     def get_child_protection_records_count(self, obj):
-        return obj.child_protection_records.count()
+        return len(self._items(obj.child_protection_records))
 
     def get_health_safety_snapshot(self, obj):
-        latest_readiness = obj.emergency_readiness_records.first()
-        latest_protection = obj.child_protection_records.first()
-        has_health_record = obj.child_health_records.exists()
+        latest_readiness = self._first(obj.emergency_readiness_records)
+        latest_protection = self._first(obj.child_protection_records)
+        has_health_record = bool(self._items(obj.child_health_records))
         has_emergency_readiness = latest_readiness is not None
         has_first_aid = bool(latest_readiness and latest_readiness.has_first_aid_kit)
         has_child_protection = bool(latest_protection and latest_protection.written_policy_available)
-        recent_incidents = obj.safety_incidents.count()
+        recent_incidents = len(self._items(obj.safety_incidents))
         missing_items = []
 
         if not has_health_record:
@@ -269,27 +282,27 @@ class CDCSerializer(serializers.ModelSerializer):
         return self._serialize_latest(obj.staff_training_records, StaffTrainingRecordSerializer)
 
     def get_staff_profiles_count(self, obj):
-        return obj.staff_profiles.count()
+        return len(self._items(obj.staff_profiles))
 
     def get_active_staff_profiles_count(self, obj):
-        return obj.staff_profiles.filter(employment_status='active').count()
+        return sum(1 for item in self._items(obj.staff_profiles) if item.employment_status == 'active')
 
     def get_qualified_staff_profiles_count(self, obj):
-        return obj.staff_profiles.filter(employment_status='active', is_qualified=True).count()
+        return sum(1 for item in self._items(obj.staff_profiles) if item.employment_status == 'active' and item.is_qualified)
 
     def get_staff_training_records_count(self, obj):
-        return obj.staff_training_records.count()
+        return len(self._items(obj.staff_training_records))
 
     def get_recent_staff_training_count(self, obj):
         cutoff = timezone.localdate() - timedelta(days=730)
-        return obj.staff_training_records.filter(completed_on__gte=cutoff).count()
+        return sum(1 for item in self._items(obj.staff_training_records) if item.completed_on and item.completed_on >= cutoff)
 
     def get_staffing_snapshot(self, obj):
         cutoff = timezone.localdate() - timedelta(days=730)
-        active_staff = obj.staff_profiles.filter(employment_status='active')
-        active_primary_caregivers = active_staff.filter(is_primary_caregiver=True).count()
-        qualified_staff = active_staff.filter(is_qualified=True).count()
-        recent_training_count = obj.staff_training_records.filter(completed_on__gte=cutoff).count()
+        active_staff = [item for item in self._items(obj.staff_profiles) if item.employment_status == 'active']
+        active_primary_caregivers = sum(1 for item in active_staff if item.is_primary_caregiver)
+        qualified_staff = sum(1 for item in active_staff if item.is_qualified)
+        recent_training_count = sum(1 for item in self._items(obj.staff_training_records) if item.completed_on and item.completed_on >= cutoff)
         teaching_staff = active_primary_caregivers or (1 if obj.assigned_cdw_id else 0)
 
         if teaching_staff > 0:
@@ -297,7 +310,7 @@ class CDCSerializer(serializers.ModelSerializer):
         else:
             ratio_ok = obj.current_enrollment <= 0
 
-        has_staff_profile = active_staff.exists()
+        has_staff_profile = bool(active_staff)
         has_qualified_staff = qualified_staff > 0
         has_recent_training = recent_training_count > 0
         has_assigned_cdw = bool(obj.assigned_cdw_id)
@@ -342,10 +355,10 @@ class CDCSerializer(serializers.ModelSerializer):
         return self._serialize_latest(obj.physical_environment_assessments, PhysicalEnvironmentAssessmentSerializer)
 
     def get_physical_environment_assessments_count(self, obj):
-        return obj.physical_environment_assessments.count()
+        return len(self._items(obj.physical_environment_assessments))
 
     def get_physical_environment_snapshot(self, obj):
-        latest_assessment = obj.physical_environment_assessments.first()
+        latest_assessment = self._first(obj.physical_environment_assessments)
         has_water_supply = (
             latest_assessment.has_safe_water_supply
             if latest_assessment is not None
@@ -413,10 +426,10 @@ class CDCSerializer(serializers.ModelSerializer):
         return self._serialize_latest(obj.interaction_observations, InteractionObservationSerializer)
 
     def get_interaction_observations_count(self, obj):
-        return obj.interaction_observations.count()
+        return len(self._items(obj.interaction_observations))
 
     def get_interaction_snapshot(self, obj):
-        latest_observation = obj.interaction_observations.first()
+        latest_observation = self._first(obj.interaction_observations)
         has_observation = latest_observation is not None
         staff_child_positive = bool(
             latest_observation and latest_observation.staff_child_interaction_rating == 'supportive'
@@ -488,37 +501,30 @@ class CDCSerializer(serializers.ModelSerializer):
         return self._serialize_latest(obj.staff_schedules, StaffScheduleSerializer)
 
     def get_curriculum_plans_count(self, obj):
-        return obj.curriculum_plans.count()
+        return len(self._items(obj.curriculum_plans))
 
     def get_child_assessment_records_count(self, obj):
-        return obj.child_assessment_records.count()
+        return len(self._items(obj.child_assessment_records))
 
     def get_staff_schedules_count(self, obj):
-        return obj.staff_schedules.count()
+        return len(self._items(obj.staff_schedules))
 
     def get_curriculum_snapshot(self, obj):
-        latest_plan = obj.curriculum_plans.first()
-        latest_schedule = obj.staff_schedules.first()
+        latest_plan = self._first(obj.curriculum_plans)
+        latest_schedule = self._first(obj.staff_schedules)
         has_curriculum_plan = latest_plan is not None
         has_daily_schedule = bool(latest_plan and latest_plan.daily_schedule.strip())
         has_activity_areas = bool(latest_plan and latest_plan.activity_areas_description.strip())
-        has_assessment_record = obj.child_assessment_records.exists()
-        child_count = obj.child_set.count()
-        assessed_children_count = obj.child_assessment_records.exclude(child__isnull=True).values('child_id').distinct().count()
+        assessment_records = self._items(obj.child_assessment_records)
+        has_assessment_record = bool(assessment_records)
+        child_count = len(self._items(obj.child_set))
+        assessed_children_count = len({rec.child_id for rec in assessment_records if rec.child_id is not None})
         assessment_coverage = round((assessed_children_count / child_count) * 100, 1) if child_count else 0
 
-        teacher_count = latest_schedule.teacher_count if latest_schedule else obj.staff_profiles.filter(
-            employment_status='active',
-            is_primary_caregiver=True,
-        ).count()
-        assistant_count = latest_schedule.assistant_count if latest_schedule else obj.staff_profiles.filter(
-            employment_status='active',
-            role_type='assistant',
-        ).count()
-        trained_adult_count = latest_schedule.trained_adult_count if latest_schedule else obj.staff_profiles.filter(
-            employment_status='active',
-            first_aid_certified=True,
-        ).count()
+        active_staff = [item for item in self._items(obj.staff_profiles) if item.employment_status == 'active']
+        teacher_count = latest_schedule.teacher_count if latest_schedule else sum(1 for item in active_staff if item.is_primary_caregiver)
+        assistant_count = latest_schedule.assistant_count if latest_schedule else sum(1 for item in active_staff if item.role_type == 'assistant')
+        trained_adult_count = latest_schedule.trained_adult_count if latest_schedule else sum(1 for item in active_staff if item.first_aid_certified)
         two_trained_adults_available = (
             latest_schedule.two_trained_adults_available
             if latest_schedule

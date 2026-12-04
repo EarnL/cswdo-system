@@ -108,6 +108,11 @@ function CdcReportsPage() {
             <p className="mt-4 text-xs font-black uppercase tracking-[0.2em] text-[#0f4b94]">CDC Report File</p>
             <h1 className="mt-2 text-2xl font-black text-slate-950">{cdc?.name || 'CDC Reports'}</h1>
             <p className="mt-1 text-sm font-semibold text-slate-500">{cdc?.barangay_name || 'No barangay'} | {reports.length} report file(s)</p>
+            {localStorage.getItem('role') === 'admin' ? (
+              <p className="mt-3 inline-block rounded-lg border border-blue-200 bg-blue-50 px-3 py-1.5 text-xs font-bold text-[#0f4b94]">
+                Reviewed by CSWDO Staff; Admin views approved reports.
+              </p>
+            ) : null}
           </div>
           <div className="flex flex-col gap-3">
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">

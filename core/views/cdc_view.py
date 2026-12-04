@@ -17,6 +17,7 @@ class CDCViewSet(viewsets.ModelViewSet):
         'assigned_cdw',
     ).prefetch_related(
         'preopening_requirements',
+        'accreditation_requests',
         'authority_documents',
         'permit_records',
         'annual_evaluations',

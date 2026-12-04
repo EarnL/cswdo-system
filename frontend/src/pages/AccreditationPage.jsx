@@ -294,6 +294,22 @@ function AccreditationPage() {
     }
   };
 
+  const resubmitAccreditation = async (request) => {
+    setSaving(true);
+    setError('');
+    setMessage('');
+    try {
+      const response = await api.post(`/accreditation-requests/${request.id}/resubmit/`, { remarks });
+      refreshSelected(response.data);
+      setRemarks('');
+      setMessage('Revised accreditation request resubmitted. Status is now Pending Review.');
+    } catch (err) {
+      setError(err.response?.data?.error || 'Failed to resubmit accreditation request.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
   const startEvaluation = async (request) => {
     setSaving(true);
     try {
@@ -462,8 +478,20 @@ function AccreditationPage() {
         <section className="space-y-5">
           {latestRequest?.status === 'needs_revision' ? (
             <div className="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
-              <p className="font-black">Returned for correction</p>
-              <p className="mt-1">{latestRequest.staff_remarks || latestRequest.admin_remarks || 'Please review the request and coordinate with CSWDO Staff for correction requirements.'}</p>
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div>
+                  <p className="font-black">Returned for correction</p>
+                  <p className="mt-1">{latestRequest.staff_remarks || latestRequest.admin_remarks || 'Please review the request and coordinate with CSWDO Staff for correction requirements.'}</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => resubmitAccreditation(latestRequest)}
+                  disabled={saving}
+                  className="shrink-0 rounded-lg bg-amber-700 px-4 py-2 text-xs font-black text-white hover:bg-amber-800 disabled:opacity-50"
+                >
+                  Resubmit Revised Request
+                </button>
+              </div>
             </div>
           ) : null}
 
@@ -511,11 +539,15 @@ function AccreditationPage() {
               />
               <button
                 type="button"
-                onClick={() => setRequestReview(cdcs[0] || null)}
+                onClick={() => (
+                  latestRequest?.status === 'needs_revision'
+                    ? resubmitAccreditation(latestRequest)
+                    : setRequestReview(cdcs[0] || null)
+                )}
                 disabled={saving || !cdcs.length}
                 className="mt-3 rounded-lg bg-[#0f4b94] px-4 py-2 text-sm font-black text-white disabled:opacity-50"
               >
-                Review and Submit Request
+                {latestRequest?.status === 'needs_revision' ? 'Resubmit Revised Request' : 'Review and Submit Request'}
               </button>
             </div>
 

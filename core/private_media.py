@@ -1,4 +1,6 @@
 """Serve uploads through current ownership checks, including browser image links."""
+import csv
+import io
 import os
 from django.apps import apps
 from django.conf import settings
@@ -67,6 +69,107 @@ def can_read_file(user, obj):
     return False
 
 
+def _regenerate_ephemeral_file(model_name, field_name, obj, ext):
+    """Rebuild generated PDF/HTML/CSV artifacts when ephemeral server disks reset."""
+    from core.services.report_file_service import ReportFileService
+    from core.report_definitions import get_cdc_periodic_report_definition, get_quarterly_report_definition
+
+    if model_name == 'report':
+        definition = get_quarterly_report_definition(obj.report_type)
+        periodic_definition = get_cdc_periodic_report_definition(obj.report_type)
+        if ext == '.pdf' or field_name == 'pdf_attachment':
+            if definition:
+                return ReportFileService._render_quarterly_report_pdf(obj, definition), 'application/pdf'
+            if periodic_definition:
+                return ReportFileService._render_periodic_report_pdf(obj, periodic_definition), 'application/pdf'
+            lines = [
+                'CITY GOVERNMENT OF LUCENA — CSWDO',
+                obj.title or obj.get_report_type_display(),
+                f'Center: {obj.cdc.name}',
+                f'Status: {obj.get_status_display()}',
+                obj.summary or '',
+            ]
+            return ReportFileService._build_pdf_from_pages([lines]), 'application/pdf'
+        if ext in ('.html', '.htm') or field_name == 'attachment':
+            if definition:
+                return ReportFileService._render_quarterly_report_html(obj, definition).encode('utf-8'), 'text/html; charset=utf-8'
+            if periodic_definition:
+                return ReportFileService._render_periodic_report_html(obj, periodic_definition).encode('utf-8'), 'text/html; charset=utf-8'
+
+    if model_name == 'authoritydocument' and ext == '.pdf':
+        lines = [
+            'Republic of the Philippines',
+            'CITY GOVERNMENT OF LUCENA',
+            'City Social Welfare and Development Office (CSWDO)',
+            '',
+            obj.title or 'GRANT TO OPERATE',
+            f'Document No.: {obj.document_number or "N/A"}',
+            f'Center: {obj.cdc.name}',
+            f'Address: {obj.cdc.address or obj.cdc.barangay.name}',
+            f'Issued On: {obj.issued_on or "N/A"}',
+            f'Valid Until: {obj.expires_on or "N/A"}',
+            '',
+            obj.notes or '',
+        ]
+        return ReportFileService._build_pdf_from_pages([lines]), 'application/pdf'
+
+    if model_name == 'permitrecord' and ext == '.pdf':
+        lines = [
+            'CITY GOVERNMENT OF LUCENA — CSWDO',
+            'Operating Permit & Inspection Summary',
+            '',
+            f'Center: {obj.cdc.name}',
+            f'Permit Type: {obj.get_permit_type_display()}',
+            f'Status: {obj.get_status_display()}',
+            f'Issued On: {obj.issued_on or "Pending"}',
+            f'Expires On: {obj.expires_on or "N/A"}',
+            '',
+            obj.notes or '',
+        ]
+        return ReportFileService._build_pdf_from_pages([lines]), 'application/pdf'
+
+    if model_name == 'curriculumguide' and ext == '.pdf':
+        lines = [
+            'CITY GOVERNMENT OF LUCENA — CSWDO',
+            obj.title,
+            f'School Year: {obj.school_year}',
+            f'Framework: {obj.learning_framework or "NELF and ELDS"}',
+            '',
+            obj.description or '',
+            f'Weekly Focus: {obj.weekly_focus or ""}',
+            f'Activities: {obj.required_activities or ""}',
+            f'Materials: {obj.materials_guidance or ""}',
+        ]
+        return ReportFileService._build_pdf_from_pages([lines]), 'application/pdf'
+
+    if model_name == 'curriculumplan' and ext == '.pdf':
+        lines = [
+            'CITY GOVERNMENT OF LUCENA — CSWDO',
+            obj.curriculum_title or 'Curriculum Implementation Plan',
+            f'Center: {obj.cdc.name}',
+            f'Period: {obj.implementation_period or obj.school_year}',
+            f'Status: {obj.get_status_display()}',
+            '',
+            f'Daily Schedule: {obj.daily_schedule or ""}',
+            f'Evidence Notes: {obj.evidence_notes or ""}',
+        ]
+        return ReportFileService._build_pdf_from_pages([lines]), 'application/pdf'
+
+    if model_name == 'populationdatasubmission' and field_name == 'data_file':
+        payload = obj.data_payload or {}
+        rows = payload.get('rows') or payload.get('records') or []
+        if rows and isinstance(rows, list) and isinstance(rows[0], dict):
+            buf = io.StringIO()
+            fieldnames = list(rows[0].keys())
+            writer = csv.DictWriter(buf, fieldnames=fieldnames)
+            writer.writeheader()
+            for row in rows:
+                writer.writerow({k: row.get(k, '') for k in fieldnames})
+            return buf.getvalue().encode('utf-8'), 'text/csv; charset=utf-8'
+
+    return None, None
+
+
 @api_view(['GET', 'HEAD'])
 @permission_classes([AllowAny])
 def private_media(request, path):
@@ -102,7 +205,12 @@ def private_media(request, path):
                         as_attachment = ext not in SAFE_INLINE_EXTENSIONS and ext not in SANDBOXED_HTML_EXTENSIONS
                         response = FileResponse(stored.open('rb'), as_attachment=as_attachment)
                     except (FileNotFoundError, OSError):
-                        raise Http404
+                        rebuilt, content_type = _regenerate_ephemeral_file(model._meta.model_name, field.name, obj, ext)
+                        if rebuilt is None:
+                            raise Http404
+                        response = HttpResponse(rebuilt, content_type=content_type)
+                        if ext not in SAFE_INLINE_EXTENSIONS and ext not in SANDBOXED_HTML_EXTENSIONS:
+                            response['Content-Disposition'] = f'attachment; filename="{os.path.basename(path)}"'
                     response['Cache-Control'] = 'private, no-store'
                     response['X-Content-Type-Options'] = 'nosniff'
                     if ext in SANDBOXED_HTML_EXTENSIONS:

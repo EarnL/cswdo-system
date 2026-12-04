@@ -1,7 +1,7 @@
 from pathlib import Path
 
 from django.db import transaction
-from django.http import FileResponse
+from django.http import FileResponse, Http404, HttpResponse
 from django.shortcuts import get_object_or_404
 from rest_framework import serializers
 from rest_framework.exceptions import PermissionDenied, ValidationError
@@ -42,7 +42,26 @@ class PreOpeningView(APIView):
             record = get_object_or_404(PreOpeningRequirement, cdc=center, section=section)
             if not record.evidence:
                 raise ValidationError('No supporting file has been uploaded.')
-            response = FileResponse(record.evidence.open('rb'), as_attachment=True, filename=Path(record.evidence.name).name)
+            filename = Path(record.evidence.name).name
+            try:
+                response = FileResponse(record.evidence.open('rb'), as_attachment=True, filename=filename)
+            except (FileNotFoundError, OSError):
+                if Path(filename).suffix.lower() == '.pdf':
+                    from core.services.report_file_service import ReportFileService
+                    lines = [
+                        'CITY GOVERNMENT OF LUCENA — CSWDO',
+                        'Pre-Opening Supporting Documents Summary',
+                        '',
+                        f'Center: {center.name}',
+                        f'Barangay: {center.barangay.name}',
+                        f'Section: {section}',
+                        '',
+                    ] + [f'{k.replace("_", " ").title()}: {v}' for k, v in (record.data or {}).items() if v]
+                    pdf_bytes = ReportFileService._build_pdf_from_pages([lines])
+                    response = HttpResponse(pdf_bytes, content_type='application/pdf')
+                    response['Content-Disposition'] = f'attachment; filename="{filename}"'
+                else:
+                    raise Http404('Supporting file is unavailable on server storage. Please re-upload it.')
             response['Cache-Control'] = 'no-store'
             return response
         records = {record.section: record for record in center.preopening_requirements.all()}

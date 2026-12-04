@@ -4,6 +4,7 @@ from django.test import TestCase
 from rest_framework.test import APIClient
 
 from core.models import Barangay, CDC, Performance, User
+from core.views import performance_compute_view
 
 
 class ManagementEndpointAccessTests(TestCase):
@@ -19,9 +20,9 @@ class ManagementEndpointAccessTests(TestCase):
         self.client.force_authenticate(User(username=f'access_{role}', role=role))
 
     def test_anonymous_requests_are_rejected_before_any_computation(self):
-        with patch('core.services.analytics_service.compute_performance_score') as list_compute, patch(
-            'core.views.performance_compute_view.compute_performance_score'
-        ) as explicit_compute:
+        with patch.object(performance_compute_view, 'compute_performance_score') as explicit_compute, patch(
+            'core.services.analytics_service.compute_performance_score'
+        ) as list_compute:
             for endpoint in ['barangays', 'performance']:
                 for method, suffix in [('get', ''), ('post', ''), ('put', '1/'), ('patch', '1/'), ('delete', '1/')]:
                     with self.subTest(endpoint=endpoint, method=method):

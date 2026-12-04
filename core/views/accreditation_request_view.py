@@ -127,9 +127,14 @@ class AccreditationRequestViewSet(viewsets.ModelViewSet):
 
         existing = AccreditationRequest.objects.filter(
             cdc=cdc,
-            status__in=['pending_review', 'under_evaluation', 'evaluated_by_staff', 'forwarded_to_admin'],
+            status__in=['pending_review', 'under_evaluation', 'evaluated_by_staff', 'forwarded_to_admin', 'needs_revision'],
         ).first()
         if existing:
+            if existing.status == 'needs_revision':
+                return Response(
+                    {'error': 'This CDC already has a request returned for revision. Please resubmit the existing request instead.'},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
             return Response({'error': 'This CDC already has an active accreditation request.'}, status=status.HTTP_400_BAD_REQUEST)
 
         if not preparation_summary(cdc)['complete']:
@@ -254,6 +259,37 @@ class AccreditationRequestViewSet(viewsets.ModelViewSet):
         NotificationService.notify_accreditation_returned_to_cdw(item)
         return Response(self.get_serializer(item).data)
 
+    @action(detail=True, methods=['post'], url_path='resubmit')
+    @transaction.atomic
+    def resubmit(self, request, pk=None):
+        item = self.get_object()
+        if request.user.role != 'cdw' or item.cdc.assigned_cdw_id != request.user.id:
+            return Response({'error': 'Only the assigned CDW can resubmit this accreditation request.'}, status=status.HTTP_403_FORBIDDEN)
+        self._require_state(item, ['needs_revision'])
+        cdc = CDC.objects.select_for_update().get(pk=item.cdc_id)
+        if not (cdc.is_accredited and cdc.is_license_valid) and not preparation_summary(cdc)['complete']:
+            return Response(
+                {'error': 'Complete all six pre-opening sections and upload supporting evidence before resubmitting.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        remarks = str(request.data.get('remarks') or '').strip()
+        if remarks:
+            item.remarks = remarks
+        item.status = 'pending_review'
+        item.save(update_fields=['status', 'remarks', 'updated_at'])
+        if not (cdc.is_accredited and cdc.is_license_valid):
+            cdc.accreditation_status = 'under_review'
+            cdc.save(update_fields=['accreditation_status', 'updated_at'])
+        ActivityLogService.log(
+            request.user,
+            'accreditation_request_resubmitted',
+            f'Accreditation request resubmitted for {cdc.name}',
+            target_type='accreditation_request',
+            target_id=item.id,
+        )
+        NotificationService.notify_accreditation_request_submitted(item)
+        return Response(self.get_serializer(item).data)
+
     @action(detail=True, methods=['post'], url_path='admin-decision')
     @transaction.atomic
     def admin_decision(self, request, pk=None):
@@ -344,10 +380,16 @@ class AccreditationRequestViewSet(viewsets.ModelViewSet):
                 save=True,
             )
         else:
-            cdc.accreditation_status = 'rejected'
-            cdc.is_accredited = False
-            cdc.accreditation_notes = remarks
-            cdc.save(update_fields=['accreditation_status', 'is_accredited', 'accreditation_notes', 'updated_at'])
+            has_active_grant = cdc.is_accredited and cdc.accreditation_status == 'accredited' and cdc.is_license_valid
+            if has_active_grant:
+                # Renewal rejection must not revoke an active, unexpired Grant to Operate.
+                cdc.accreditation_notes = remarks or cdc.accreditation_notes
+                cdc.save(update_fields=['accreditation_notes', 'updated_at'])
+            else:
+                cdc.accreditation_status = 'rejected'
+                cdc.is_accredited = False
+                cdc.accreditation_notes = remarks
+                cdc.save(update_fields=['accreditation_status', 'is_accredited', 'accreditation_notes', 'updated_at'])
 
         ActivityLogService.log(request.user, f'accreditation_{decision}', f'Accreditation {decision} for {cdc.name}', 'accreditation_request', item.id)
         transaction.on_commit(lambda: NotificationService.notify_accreditation_decided(item), robust=True)

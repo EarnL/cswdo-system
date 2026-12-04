@@ -86,7 +86,7 @@ def _sessions_needed(enrollment, capacity_per_session):
 
 
 def _metrics_for_analytics(barangay_ids, academic_year):
-    return BarangayPopulationMetrics.objects.select_related('source_submission', 'academic_year', 'barangay').filter(
+    return BarangayPopulationMetrics.objects.select_related('source_submission__data_request', 'academic_year', 'barangay').filter(
         barangay_id__in=barangay_ids,
         academic_year=academic_year,
         source_submission__status='current_basis',
@@ -99,6 +99,48 @@ def _gaps_for_metrics(metric_ids, academic_year):
         academic_year=academic_year,
         population_metrics_id__in=metric_ids,
     )
+
+
+def _snp_candidates_by_barangay(barangay_ids, academic_year):
+    grouped = {}
+    if not barangay_ids:
+        return grouped
+    candidates = (
+        Child.objects.filter(
+            barangay_id__in=barangay_ids,
+            academic_year=academic_year,
+            cdc__isnull=True,
+            current_status='not_enrolled',
+        )
+        .filter(Q(population_memberships__submission__status='current_basis') | Q(population_source_submission__status='current_basis'))
+        .select_related('population_source_submission')
+        .distinct()
+        .order_by('name', 'id')
+    )
+    for child in candidates:
+        age = child.age_for_academic_year(academic_year)
+        if 3 <= age <= 4:
+            grouped.setdefault(child.barangay_id, []).append((child, age))
+
+    payloads = {}
+    for brgy_id, eligible in grouped.items():
+        payloads[brgy_id] = {
+            "count": len(eligible),
+            "children": [
+                {
+                    "id": child.id,
+                    "name": child.name,
+                    "age": age,
+                    "sex": child.sex,
+                    "guardian_name": child.guardian_name or child.mother_name or child.father_name or "",
+                    "contact_number": child.contact_number,
+                    "address": child.complete_address,
+                    "population_source_title": child.population_source_submission.title if child.population_source_submission else "",
+                }
+                for child, age in eligible[:12]
+            ],
+        }
+    return payloads
 
 
 def _snp_candidates_payload(barangay, academic_year):
@@ -186,6 +228,7 @@ def heatmap_data(request):
         if not child.is_daycare_eligible(academic_year):
             continue
         enrollment_by_cdc[child.cdc_id] = enrollment_by_cdc.get(child.cdc_id, 0) + 1
+    snp_candidates_map = _snp_candidates_by_barangay(barangay_ids, academic_year)
 
     result = []
     for cdc in data:
@@ -202,15 +245,11 @@ def heatmap_data(request):
         service_gap_exists = sessions_needed > sessions_per_day
         raw_utilization = (enrollment / effective_capacity) * 100 if effective_capacity > 0 else 0
         utilization = _bounded_percent(raw_utilization)
-        latest_schedule = cdc.staff_schedules.first()
-        teacher_count = latest_schedule.teacher_count if latest_schedule else cdc.staff_profiles.filter(
-            employment_status='active',
-            is_primary_caregiver=True,
-        ).count()
-        assistant_count = latest_schedule.assistant_count if latest_schedule else cdc.staff_profiles.filter(
-            employment_status='active',
-            role_type='assistant',
-        ).count()
+        schedules = list(cdc.staff_schedules.all())
+        latest_schedule = schedules[0] if schedules else None
+        active_staff = [item for item in cdc.staff_profiles.all() if item.employment_status == 'active']
+        teacher_count = latest_schedule.teacher_count if latest_schedule else sum(1 for item in active_staff if item.is_primary_caregiver)
+        assistant_count = latest_schedule.assistant_count if latest_schedule else sum(1 for item in active_staff if item.role_type == 'assistant')
         if enrollment == 0:
             teacher_ratio_compliant = True
         elif teacher_count > 0 and enrollment <= teacher_count * 10:
@@ -260,11 +299,12 @@ def heatmap_data(request):
         priority_label = shared['service_signal']['label'] if shared else 'No validated population data'
         recommended_snp_enrollment = snp_recommendation.recommended_snp_enrollment if snp_recommendation else 0
         recommended_budget = float(snp_recommendation.total_budget_needed) if snp_recommendation and recommended_snp_enrollment > 0 else 0
-        snp_candidates = _snp_candidates_payload(cdc.barangay, academic_year)
+        snp_candidates = snp_candidates_map.get(cdc.barangay_id, {"count": 0, "children": []})
         if request.user.role in ['planning', 'city_planning']:
             # City Planning monitors aggregate need; person-level follow-up stays with operational users.
             snp_candidates = {**snp_candidates, 'children': []}
-        latest_performance = cdc.performance_set.order_by('-evaluated_at').first()
+        performances = list(cdc.performance_set.all())
+        latest_performance = max(performances, key=lambda p: p.evaluated_at) if performances else None
         facility_resources = {
             "building_type": cdc.get_building_type_display() if cdc.building_type else "",
             "total_area": cdc.total_area,

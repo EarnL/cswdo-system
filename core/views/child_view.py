@@ -188,10 +188,12 @@ class ChildViewSet(viewsets.ModelViewSet):
             target = inputs.validated_data['cdc']
             if not self._can_access_cdc(request.user, target):
                 raise PermissionDenied('You are not assigned to this CDC.')
-            Barangay.objects.select_for_update().get(pk=target.barangay_id)
-            child = Child.objects.select_for_update().filter(pk=inputs.validated_data['child_id'], barangay_id=target.barangay_id).first()
+            child = Child.objects.select_for_update().filter(pk=inputs.validated_data['child_id']).first()
             if not child or not child.cdc_id or child.cdc_id == target.pk:
-                raise ValidationError('Choose a child linked to another CDC in your barangay.')
+                raise ValidationError('Choose a child linked to another CDC.')
+            brgy_ids = sorted({bid for bid in (child.barangay_id, target.barangay_id) if bid})
+            if brgy_ids:
+                list(Barangay.objects.select_for_update().filter(pk__in=brgy_ids).order_by('pk'))
             if child.academic_year_id != working_year(target).pk or not GrantToOperateService.has_valid_grant(target):
                 raise ValidationError('The receiving CDC needs a valid grant and the same academic year.')
             pending = ChildTransfer.objects.filter(child=child, status='pending').first()
@@ -221,7 +223,9 @@ class ChildViewSet(viewsets.ModelViewSet):
         decision = request.data.get('decision')
         if decision not in ('approved', 'declined'):
             raise ValidationError('Choose approve or decline.')
-        Barangay.objects.select_for_update().get(pk=row.to_cdc.barangay_id)
+        brgy_ids = sorted({bid for bid in (row.from_cdc.barangay_id, row.to_cdc.barangay_id) if bid})
+        if brgy_ids:
+            list(Barangay.objects.select_for_update().filter(pk__in=brgy_ids).order_by('pk'))
         row = ChildTransfer.objects.select_for_update().get(pk=row.pk)
         if row.status != 'pending':
             return Response({'error': 'This request has already been reviewed.'}, status=409)
@@ -229,21 +233,31 @@ class ChildViewSet(viewsets.ModelViewSet):
         if decision == 'approved':
             if child.cdc_id != row.from_cdc_id or child.academic_year_id != row.academic_year_id:
                 return Response({'error': 'The enrollment changed. Decline this request and submit a new one.'}, status=409)
-            if child.barangay_id != row.to_cdc.barangay_id or working_year(row.to_cdc).pk != row.academic_year_id or not GrantToOperateService.has_valid_grant(row.to_cdc):
-                raise ValidationError('The receiving CDC must have a valid grant and the same barangay and academic year.')
+            if working_year(row.to_cdc).pk != row.academic_year_id or not GrantToOperateService.has_valid_grant(row.to_cdc):
+                raise ValidationError('The receiving CDC must have a valid grant and the same academic year.')
             if not child.is_daycare_eligible():
                 raise ValidationError('This child is not eligible for daycare in this academic year.')
             if self._has_active_identity(child, row.academic_year):
                 raise ValidationError('Another enrollment matches this child. Ask CSWDO to review the records before transferring.')
+            previous_barangay = child.barangay
             child.cdc = row.to_cdc
+            child.barangay = row.to_cdc.barangay
             child.current_status = 'enrolled'
-            child.save(update_fields=['cdc', 'current_status'])
+            child.save(update_fields=['cdc', 'barangay', 'current_status'])
             # The same child ID retains all related care records; the audit keeps both centers.
             for center in (row.from_cdc, row.to_cdc):
                 if working_year(center).pk == row.academic_year_id:
                     center.current_enrollment = sum(item.is_daycare_eligible(row.academic_year) for item in Child.objects.filter(cdc=center, academic_year_id=row.academic_year_id, current_status='enrolled'))
                     center.save(update_fields=['current_enrollment'])
-            transaction.on_commit(lambda: self._refresh_population_planning(child))
+            def _refresh_both():
+                self._refresh_population_planning(child)
+                if previous_barangay and previous_barangay.pk != child.barangay_id:
+                    try:
+                        DataIntegrationService._calculate_gap_analysis(previous_barangay, row.academic_year)
+                        DataIntegrationService._generate_snp_recommendation(previous_barangay, row.academic_year)
+                    except Exception:
+                        pass
+            transaction.on_commit(_refresh_both)
         row.status = decision
         row.reviewed_by = request.user
         row.reviewed_at = timezone.now()

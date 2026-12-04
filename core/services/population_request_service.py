@@ -87,7 +87,7 @@ def submit_response(item_id, user, uploaded_file, notes=''):
     submission = PopulationDataSubmission.objects.filter(data_request=item).first()
     revised = submission is not None
     if revised:
-        if submission.status != 'returned_to_cho':
+        if submission.status not in ('returned_to_cho', 'rejected_by_admin'):
             raise ValidationError('The existing submission is not awaiting corrections.')
         submission.data_file = uploaded_file
         submission.data_payload = payload
