@@ -30,7 +30,7 @@ export default function ProfilePicture({ src, alt, className, fallback }) {
     };
   }, [src, preview]);
 
-  const image = preview ? src : loaded?.src === src ? loaded.url : null;
-  if (!image || failed === src) return <>{fallback}</>;
+  const image = preview ? src : (src && loaded?.src === src ? loaded?.url : null);
+  if (!image || (src && failed === src)) return <>{fallback}</>;
   return <img src={image} alt={alt} className={className} onError={() => setFailed(src)} />;
 }

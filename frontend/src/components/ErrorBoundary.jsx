@@ -24,6 +24,12 @@ class ErrorBoundary extends React.Component {
             <p className="mt-2 text-sm text-slate-600">
               This page ran into an unexpected error. Your saved records are safe.
             </p>
+            {this.state.error?.message ? (
+              <details className="mt-3 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-left text-xs text-slate-600">
+                <summary className="cursor-pointer font-semibold text-slate-700">Technical details</summary>
+                <p className="mt-1 break-words font-mono text-[11px]">{this.state.error.message}</p>
+              </details>
+            ) : null}
             <div className="mt-5 flex flex-wrap justify-center gap-3">
               <button
                 type="button"
