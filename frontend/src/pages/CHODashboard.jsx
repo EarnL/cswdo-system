@@ -4,6 +4,7 @@ import api from '../api';
 import { refreshData } from '../dataCache';
 import AppIcon from '../components/AppIcon';
 import { LoadingSpinner, LoadingState } from '../components/LoadingState';
+import { toast } from '../components/ToastProvider';
 
 const expectedColumns = ['child_full_name', 'date_of_birth', 'sex', 'barangay', 'guardian_name'];
 const AGE_COVERAGE_LABEL = 'Children aged 0-5';
@@ -97,17 +98,17 @@ function CHODashboard({ historyOnly = false }) {
     const matchedAcademicYear = academicYears.find((item) => item.name === normalizedAcademicYear);
 
     if (!file || !title.trim() || !normalizedAcademicYear) {
-      alert('Please provide a title, academic year / data year, and file.');
+      toast.warning('Please provide a title, academic year / data year, and file.');
       return;
     }
 
     if (!/^\d{4}\s*-\s*\d{4}$/.test(normalizedAcademicYear)) {
-      alert('Please use academic year format YYYY-YYYY, for example 2026-2027.');
+      toast.warning('Please use academic year format YYYY-YYYY, for example 2026-2027.');
       return;
     }
 
     if (previewData?.missing_required_columns?.length) {
-      alert(`Please fix the file first. Missing required columns: ${previewData.missing_required_columns.join(', ')}`);
+      toast.error(`Please fix the file first. Missing required columns: ${previewData.missing_required_columns.join(', ')}`);
       return;
     }
 
@@ -137,7 +138,7 @@ function CHODashboard({ historyOnly = false }) {
 
       await api.post('/population-data/', formData);
 
-      alert('Population data sent to City Planning successfully.');
+      toast.success('Population data sent to City Planning successfully.');
       setFile(null);
       setTitle('');
       setDescription('');
@@ -151,10 +152,10 @@ function CHODashboard({ historyOnly = false }) {
     } catch (uploadError) {
       console.error('Upload failed:', uploadError);
       const detail = uploadError?.response?.data;
-      if (typeof detail === 'string') alert(detail);
-      else if (detail?.data_file?.[0]) alert(detail.data_file[0]);
-      else if (detail?.data_payload?.[0]) alert(detail.data_payload[0]);
-      else alert('Failed to send data. Please review the file format and try again.');
+      if (typeof detail === 'string') toast.error(detail);
+      else if (detail?.data_file?.[0]) toast.error(detail.data_file[0]);
+      else if (detail?.data_payload?.[0]) toast.error(detail.data_payload[0]);
+      else toast.error('Failed to send data. Please review the file format and try again.');
     } finally {
       setIsUploading(false);
     }
@@ -168,7 +169,7 @@ function CHODashboard({ historyOnly = false }) {
   const handleResubmitRevision = async (submission) => {
     const revisedFile = revisionFiles[submission.id];
     if (!revisedFile) {
-      alert('Please choose the corrected CSV or Excel file before resubmitting.');
+      toast.warning('Please choose the corrected CSV or Excel file before resubmitting.');
       return;
     }
 
@@ -199,7 +200,7 @@ function CHODashboard({ historyOnly = false }) {
       );
 
       await api.post(`/population-data/${submission.id}/resubmit_revision/`, formData);
-      alert('Revised population data resubmitted to City Planning.');
+      toast.success('Revised population data resubmitted to City Planning.');
       setRevisionFiles((current) => ({ ...current, [submission.id]: null }));
       setRevisionNotes((current) => ({ ...current, [submission.id]: '' }));
       const input = document.getElementById(`revision-file-${submission.id}`);
@@ -208,10 +209,10 @@ function CHODashboard({ historyOnly = false }) {
     } catch (revisionError) {
       console.error('Revision resubmission failed:', revisionError);
       const detail = revisionError?.response?.data;
-      if (typeof detail === 'string') alert(detail);
-      else if (detail?.error) alert(detail.error);
-      else if (detail?.data_file?.[0]) alert(detail.data_file[0]);
-      else alert('Failed to resubmit the revised population data.');
+      if (typeof detail === 'string') toast.error(detail);
+      else if (detail?.error) toast.error(detail.error);
+      else if (detail?.data_file?.[0]) toast.error(detail.data_file[0]);
+      else toast.error('Failed to resubmit the revised population data.');
     } finally {
       setResubmittingId(null);
     }

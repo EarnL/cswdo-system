@@ -212,7 +212,7 @@ function NotificationsPage({ compact = false }) {
   return (
     <div className={compact ? "cho-notifications mx-auto max-w-6xl space-y-5" : "space-y-5"}>
       <section className="overflow-hidden rounded-lg border border-slate-200 bg-white shadow-sm">
-        <div className="border-b border-slate-100 bg-[linear-gradient(135deg,#f8fafc,#eff6ff)] p-5">
+        <div className="border-b border-slate-100 bg-gradient-to-br from-slate-50 to-blue-50 p-5">
         <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
           <div>
             <p className="lgu-kicker">Notifications</p>

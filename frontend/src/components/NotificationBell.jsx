@@ -18,9 +18,16 @@ function NotificationBell() {
         setOpen(false);
       }
     };
+    const handleKeyDown = (event) => {
+      if (event.key === 'Escape') setOpen(false);
+    };
 
     document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
   }, []);
 
   const handleNotificationClick = async (notification) => {
@@ -54,18 +61,20 @@ function NotificationBell() {
         type="button"
         onClick={() => setOpen((current) => !current)}
         aria-label="Notifications"
+        aria-expanded={open}
+        aria-haspopup="true"
         className="motion-press relative flex h-11 w-11 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-700 transition hover:border-brand-navy hover:text-brand-navy"
       >
         <BellIcon />
         {data.unread_count > 0 ? (
-          <span className="motion-loading absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-brand-red px-1 text-[10px] font-bold text-white">
-            {data.unread_count > 9 ? '9+' : data.unread_count}
+          <span className="motion-loading absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-brand-red px-1 text-[10px] font-bold tabular-nums text-white">
+            {data.unread_count > 99 ? '99+' : data.unread_count}
           </span>
         ) : null}
       </button>
 
       {open ? (
-        <div className="motion-popover absolute right-0 z-50 mt-3 w-[360px] overflow-hidden rounded-[24px] border border-slate-200 bg-white shadow-[0_24px_70px_-40px_rgba(15,23,42,0.45)]">
+        <div className="motion-popover absolute right-0 z-50 mt-3 w-[min(22.5rem,calc(100vw-1.5rem))] overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-[0_24px_70px_-40px_rgba(15,23,42,0.45)]">
           <div className="border-b border-slate-200 px-5 py-4">
             <div className="flex items-center justify-between">
               <h3 className="text-lg font-semibold text-slate-900">Notifications</h3>

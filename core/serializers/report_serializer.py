@@ -3,6 +3,7 @@ from rest_framework import serializers
 from core.models import Report
 from core.services.reminder_service import ReminderService
 from core.services.report_policy_service import report_deadline, submission_date
+from core.utils.upload_validation import validate_safe_upload
 
 class ReportSerializer(AssignedCDCSerializer):
     cdc_name = serializers.CharField(source='cdc.name', read_only=True)
@@ -36,6 +37,12 @@ class ReportSerializer(AssignedCDCSerializer):
             'is_complete',
             'is_on_time',
         )
+
+    def validate_attachment(self, value):
+        return validate_safe_upload(value)
+
+    def validate_pdf_attachment(self, value):
+        return validate_safe_upload(value, allowed_extensions={'.pdf'})
 
     def get_attachment_url(self, obj):
         request = self.context.get('request')

@@ -90,13 +90,13 @@ class Child(models.Model):
             self.academic_year = AcademicYear.get_current()
         if not self.barangay_id and self.cdc_id:
             self.barangay = self.cdc.barangay
-        if not self.pk and self.date_of_birth and self.barangay_id:
+        if self.first_name or self.middle_name or self.last_name:
+            self.name = ' '.join(part for part in [self.first_name, self.middle_name, self.last_name] if part).strip()
+        if not self.pk and self.date_of_birth and self.barangay_id and self.name:
             previous = Child.objects.filter(name__iexact=self.name.strip(), date_of_birth=self.date_of_birth,
                 barangay_id=self.barangay_id).exclude(academic_year=self.academic_year).first()
             if previous:
                 self.person_id = previous.person_id
-        if self.first_name or self.middle_name or self.last_name:
-            self.name = ' '.join(part for part in [self.first_name, self.middle_name, self.last_name] if part).strip()
         if self.date_of_birth:
             self.age = self.age_for_academic_year(self.academic_year)
             if self.age >= 5 and self.current_status == 'enrolled':
@@ -105,7 +105,8 @@ class Child(models.Model):
             self.current_status = 'aged_out' if self.age >= 5 else 'not_enrolled'
         if self.height and self.weight:
             meters = float(self.height) / 100
-            self.bmi = round(float(self.weight) / (meters * meters), 2) if meters else None
+            raw_bmi = round(float(self.weight) / (meters * meters), 2) if meters > 0 else None
+            self.bmi = raw_bmi if raw_bmi is not None and 0 < raw_bmi < 1000 else None
         super().save(*args, **kwargs)
         if not self.student_id:
             year = self.academic_year.start_year if self.academic_year else timezone.localdate().year

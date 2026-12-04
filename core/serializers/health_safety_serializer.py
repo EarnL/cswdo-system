@@ -39,7 +39,7 @@ class ChildHealthRecordSerializer(AssignedCDCSerializer):
     class Meta:
         model = ChildHealthRecord
         fields = '__all__'
-        read_only_fields = ('recorded_by', 'created_at', 'updated_at', 'verified_by', 'verified_on')
+        read_only_fields = ('recorded_by', 'created_at', 'updated_at', 'verified_by', 'verified_on', 'status', 'review_remarks')
 
 
 class EmergencyReadinessSerializer(AssignedCDCSerializer):

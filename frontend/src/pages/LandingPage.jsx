@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Popup, GeoJSON, MapContainer, TileLayer, useMap } from 'react-leaflet';
 import L from 'leaflet';
@@ -9,6 +9,7 @@ import { installPublicMapGestures } from '../components/publicMapGestures';
 import PopulationBasisNotice from '../components/PopulationBasisNotice';
 import CdcMarkerCluster, { CdcMapMarker } from '../components/CdcMarkerCluster';
 import lucenaBarangays from '../data/lucenaBarangays_simplified.json';
+import { escapeHtml } from '../utils/htmlEscape';
 import 'leaflet/dist/leaflet.css';
 import './LandingPage.css';
 
@@ -83,16 +84,37 @@ function PublicMapGestures() {
 }
 
 function PublicBarangayMap({ rows, selectedKey, onSelect, focusRequest }) {
+  const geoJsonRef = useRef(null);
+  const selectedKeyRef = useRef(selectedKey);
+  selectedKeyRef.current = selectedKey;
+
   const rowByKey = useMemo(() => {
     const lookup = new Map();
     rows.forEach((row) => lookup.set(row.key, row));
     return lookup;
   }, [rows]);
 
-  const getFeatureRow = (feature) => {
+  const getFeatureRow = useCallback((feature) => {
     const barangay = feature?.properties?.brgy_name || 'Unmapped Barangay';
     return rowByKey.get(normalizeBarangayKey(barangay)) || emptyPublicRow(barangay);
-  };
+  }, [rowByKey]);
+
+  useEffect(() => {
+    const layerGroup = geoJsonRef.current;
+    if (!layerGroup?.eachLayer) return;
+    layerGroup.eachLayer((layer) => {
+      if (!layer?.feature || !layer?.setStyle) return;
+      const row = getFeatureRow(layer.feature);
+      const tone = getSignalTone(row.needScore, row.hasCurrentBasis);
+      const selected = row.key === selectedKey;
+      layer.setStyle({
+        color: selected ? '#111827' : tone.border,
+        weight: selected ? 3 : 1.3,
+        fillColor: tone.fill,
+        fillOpacity: selected ? 0.58 : 0.42,
+      });
+    });
+  }, [selectedKey, getFeatureRow]);
 
   return (
     <MapContainer
@@ -113,12 +135,13 @@ function PublicBarangayMap({ rows, selectedKey, onSelect, focusRequest }) {
         url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
       />
       <GeoJSON
-        key={`public-map-${selectedKey || 'all'}-${rows.length}`}
+        ref={geoJsonRef}
+        key={`public-map-rows-${rows.length}`}
         data={lucenaBarangays}
         style={(feature) => {
           const row = getFeatureRow(feature);
           const tone = getSignalTone(row.needScore, row.hasCurrentBasis);
-          const selected = row.key === selectedKey;
+          const selected = row.key === selectedKeyRef.current;
 
           return {
             color: selected ? '#111827' : tone.border,
@@ -130,20 +153,23 @@ function PublicBarangayMap({ rows, selectedKey, onSelect, focusRequest }) {
         onEachFeature={(feature, layer) => {
           const row = getFeatureRow(feature);
           const tone = getSignalTone(row.needScore, row.hasCurrentBasis);
+          const safeBarangay = escapeHtml(row.barangay);
+          const safeToneLabel = escapeHtml(tone.label);
+          const safeSignalLabel = escapeHtml(row.signalLabel);
 
           layer.bindTooltip(
-            `<strong>${row.barangay}</strong><br/>${tone.label}<br/>Children Aged 3-4: ${formatNumber(row.children34)}<br/>Enrollment gap: ${formatNumber(row.publicCdcGap34)}`,
+            `<strong>${safeBarangay}</strong><br/>${safeToneLabel}<br/>Children Aged 3-4: ${escapeHtml(formatNumber(row.children34))}<br/>Enrollment gap: ${escapeHtml(formatNumber(row.publicCdcGap34))}`,
             { sticky: true, className: 'public-map-tooltip' }
           );
           layer.bindPopup(`
             <div class="public-map-popup">
-              <strong>${row.barangay}</strong>
-              <span>${row.signalLabel}</span>
+              <strong>${safeBarangay}</strong>
+              <span>${safeSignalLabel}</span>
               <dl>
-                <dt>Children Aged 3-4</dt><dd>${formatNumber(row.children34)}</dd>
-                <dt>CDC Enrollment</dt><dd>${formatNumber(row.publicCdcEnrollment34)}</dd>
-                <dt>Not recorded in CDC enrollment</dt><dd>${formatNumber(row.publicCdcGap34)}</dd>
-                <dt>Coverage Rate</dt><dd>${formatPercent(row.coverageRate34)}</dd>
+                <dt>Children Aged 3-4</dt><dd>${escapeHtml(formatNumber(row.children34))}</dd>
+                <dt>CDC Enrollment</dt><dd>${escapeHtml(formatNumber(row.publicCdcEnrollment34))}</dd>
+                <dt>Not recorded in CDC enrollment</dt><dd>${escapeHtml(formatNumber(row.publicCdcGap34))}</dd>
+                <dt>Coverage Rate</dt><dd>${escapeHtml(formatPercent(row.coverageRate34))}</dd>
               </dl>
             </div>
           `);
@@ -151,7 +177,7 @@ function PublicBarangayMap({ rows, selectedKey, onSelect, focusRequest }) {
             click: () => onSelect(row.key),
             mouseover: () => layer.setStyle({ weight: 3, fillOpacity: 0.6 }),
             mouseout: () => {
-              const selected = row.key === selectedKey;
+              const selected = row.key === selectedKeyRef.current;
               layer.setStyle({ weight: selected ? 3 : 1.3, fillOpacity: selected ? 0.58 : 0.42 });
             },
           });
@@ -263,13 +289,15 @@ function LandingPage() {
             <img src="/cswdo_logo.png" alt="" />
             <span><strong>CSWDO <span>Lucena City</span></strong><small>City Social Welfare & Development Office</small></span>
           </Link>
-          <ThemeToggle />
           <nav className="lp-nav" aria-label="Main navigation">
             <a href="#public-map">Coverage map</a>
             <a href="#data-flow">About the data</a>
             <a href="#secure-portal">Staff portal</a>
           </nav>
-          <Link to="/login" className="lp-button lp-button-dark lp-login">Sign in <Icon name="arrow" /></Link>
+          <div className="lp-header-actions">
+            <ThemeToggle />
+            <Link to="/login" className="lp-button lp-button-dark lp-login">Sign in <Icon name="arrow" /></Link>
+          </div>
         </div>
       </header>
 
@@ -281,7 +309,7 @@ function LandingPage() {
             <p className="lp-lead">Explore the centers supporting our youngest learners. See local daycare coverage and understand the needs of every barangay.</p>
             <div className="lp-actions">
               <a href="#public-map" className="lp-button lp-button-primary">Explore the coverage map <Icon name="arrow" /></a>
-              <a href="#data-flow" className="lp-text-link">How the data works <span aria-hidden="true">?</span></a>
+              <a href="#data-flow" className="lp-text-link">How the data works <span aria-hidden="true">↓</span></a>
             </div>
             <p className="lp-privacy"><Icon name="shield" /> Public insights. Personal child records stay private.</p>
           </div>
@@ -298,10 +326,10 @@ function LandingPage() {
 
         <div className="lp-container">
           <div className="lp-stats" aria-label="City daycare overview" aria-busy={loading}>
-            <Metric icon="layers" label="Barangays with validated data" value={loading ? '?' : loadError && !publicRows.length ? 'Unavailable' : stats.barangaysWithBasis} />
-            <Metric icon="home" label="Public daycare centers" value={loading ? '?' : loadError && !publicRows.length ? 'Unavailable' : formatNumber(stats.centers)} />
-            <Metric icon="users" label="Children Aged 3-4" value={loading ? '?' : stats.barangaysWithBasis ? formatNumber(stats.children34) : 'Not available'} />
-            <Metric icon="chart" label="No recorded CDC enrollment" value={loading ? '?' : stats.barangaysWithBasis ? formatNumber(stats.publicCdcGap34) : 'Not available'} />
+            <Metric icon="layers" label="Barangays with validated data" value={loading ? '—' : loadError && !publicRows.length ? 'Unavailable' : stats.barangaysWithBasis} />
+            <Metric icon="home" label="Public daycare centers" value={loading ? '—' : loadError && !publicRows.length ? 'Unavailable' : formatNumber(stats.centers)} />
+            <Metric icon="users" label="Children Aged 3-4" value={loading ? '—' : stats.barangaysWithBasis ? formatNumber(stats.children34) : 'Not available'} />
+            <Metric icon="chart" label="No recorded CDC enrollment" value={loading ? '—' : stats.barangaysWithBasis ? formatNumber(stats.publicCdcGap34) : 'Not available'} />
           </div>
         </div>
 
@@ -317,7 +345,7 @@ function LandingPage() {
                   {[...rows].sort((a, b) => a.barangay.localeCompare(b.barangay)).map(row => <option key={row.key} value={row.key}>{row.barangay}</option>)}
                 </select>
               </label>
-              <button type="button" disabled={loading} onClick={refreshData(() => setRefreshKey(key => key + 1))} className="lp-refresh"><Icon name="refresh" />{loading ? 'Refreshing?' : 'Refresh data'}</button>
+              <button type="button" disabled={loading} onClick={refreshData(() => setRefreshKey(key => key + 1))} className="lp-refresh"><Icon name="refresh" />{loading ? 'Refreshing…' : 'Refresh data'}</button>
             </div>
             {loadError && <div className="lp-error" role="status">Could not refresh data. Please try again.{publicRows.length > 0 && ' Previously loaded data is shown below.'}</div>}
             <div className="lp-map-grid">
@@ -334,7 +362,7 @@ function LandingPage() {
                   <SmallMetric label="No recorded CDC enrollment" value={formatNumber(selectedBarangay?.publicCdcGap34)} />
                   <SmallMetric label="Enrollment coverage" value={formatPercent(selectedBarangay?.coverageRate34)} />
                 </dl>
-                <details className="lp-explainer"><summary>What does coverage mean?</summary><p>The share of children aged 3?4 recorded in CDC enrollment. Other children may attend different services.</p></details>
+                <details className="lp-explainer"><summary>What does coverage mean?</summary><p>The share of children aged 3–4 recorded in CDC enrollment. Other children may attend different services.</p></details>
                 <div className="lp-centers">
                   <h4>Centers in this barangay <span>{selectedBarangay?.locations?.length || 0}</span></h4>
                   <div className="lp-center-list">
@@ -345,9 +373,11 @@ function LandingPage() {
               </aside>
             </div>
             <div className="lp-legend" aria-label="Map legend">
-              <span>Numbered circles group nearby CDCs. Select a center from the list to open it directly.</span>
-              <span className="lp-legend-title">ENROLLMENT COVERAGE</span>
-              <Legend color="#be123c" label="Low" /><Legend color="#d97706" label="Needs attention" /><Legend color="#0f766e" label="Higher" /><Legend color="#d8e0ea" label="No validated data" /><Legend color="#1d4ed8" label="CDC location" />
+              <div className="lp-legend-swatches">
+                <span className="lp-legend-title">ENROLLMENT COVERAGE</span>
+                <Legend color="#be123c" label="Low" /><Legend color="#d97706" label="Needs attention" /><Legend color="#0f766e" label="Higher" /><Legend color="#d8e0ea" label="No validated data" /><Legend color="#1d4ed8" label="CDC location" />
+              </div>
+              <p className="lp-legend-note">Numbered circles group nearby CDCs. Select a center from the list to open it directly.</p>
             </div>
           </div>
           <div className="lp-basis"><PopulationBasisNotice rows={publicRows} /></div>
@@ -355,7 +385,7 @@ function LandingPage() {
             <div className="lp-priority-heading"><h3>Where coverage needs attention</h3><p>Barangays with lower recorded CDC enrollment coverage.</p></div>
             <div className="lp-priority-grid">
               {priorityRows.map(row => <button key={row.key} type="button" aria-pressed={selectedBarangay?.key === row.key} onClick={() => { setSelectedKey(row.key); document.getElementById('public-map')?.scrollIntoView({ behavior: window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches ? 'auto' : 'smooth' }); }} className="lp-priority-row">
-                <span><strong>{row.barangay}</strong><small>{formatNumber(row.children34)} children ? {formatNumber(row.centers)} CDCs</small></span>
+                <span><strong>{row.barangay}</strong><small>{formatNumber(row.children34)} children · {formatNumber(row.centers)} CDCs</small></span>
                 <span className="lp-priority-rate">{formatPercent(row.coverageRate34)}<small>enrolled</small></span><Icon name="arrow" />
               </button>)}
               {!loading && !priorityRows.length && <p className="lp-empty">No validated data yet.</p>}
@@ -383,8 +413,8 @@ function LandingPage() {
       </main>
 
       <footer className="lp-footer lp-container">
-        <div className="lp-footer-main"><div className="lp-footer-brand"><img src="/cswdo_logo.png" alt="" /><div><strong>CSWDO Lucena City</strong><p>Supporting children. Serving communities.</p></div></div><nav aria-label="Footer navigation"><a href="#public-map">Coverage map</a><a href="#data-flow">About the data</a><a href="#top">Back to top ?</a></nav></div>
-        <div className="lp-footer-bottom"><p>? {new Date().getFullYear()} City Social Welfare and Development Office</p><p>Public information for informed community planning.</p></div>
+        <div className="lp-footer-main"><div className="lp-footer-brand"><img src="/cswdo_logo.png" alt="" /><div><strong>CSWDO Lucena City</strong><p>Supporting children. Serving communities.</p></div></div><nav aria-label="Footer navigation"><a href="#public-map">Coverage map</a><a href="#data-flow">About the data</a><a href="#top">Back to top ↑</a></nav></div>
+        <div className="lp-footer-bottom"><p>&copy; {new Date().getFullYear()} City Social Welfare and Development Office</p><p>Public information for informed community planning.</p></div>
       </footer>
     </div>
   );

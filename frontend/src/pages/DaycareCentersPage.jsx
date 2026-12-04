@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import api from '../api';
 import { TableSkeleton } from '../components/LoadingState';
 import AppIcon from '../components/AppIcon';
+import { toast } from '../components/ToastProvider';
 
 const statusOptions = [
   { value: '', label: 'All capacity' },
@@ -142,23 +143,17 @@ function DaycareCentersPage() {
   const [selectedCapacity, setSelectedCapacity] = useState('');
 
   const loadData = useCallback(() => {
-    const authToken = localStorage.getItem('access');
-    const requestHeaders = authToken
-      ? { Authorization: `Bearer ${authToken}` }
-      : {};
-
     setLoading(true);
     Promise.all([
-      api.get('/barangays/', { headers: requestHeaders }),
-      api.get(isCdwView ? '/cdcs/?assigned_to_me=true' : '/cdcs/', { headers: requestHeaders }),
+      api.get('/barangays/'),
+      api.get(isCdwView ? '/cdcs/?assigned_to_me=true' : '/cdcs/'),
     ])
       .then(([barangaysRes, cdcsRes]) => {
         setBarangays(barangaysRes.data || []);
         setCdcs(cdcsRes.data || []);
       })
-      .catch((err) => {
-        console.log(err);
-        alert('Failed to load CDC directory data.');
+      .catch(() => {
+        toast.error('Failed to load CDC directory data.');
       })
       .finally(() => {
         setLoading(false);
@@ -245,7 +240,7 @@ function DaycareCentersPage() {
   return (
     <div className="space-y-6">
       <section className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
-        <div className="border-b border-slate-100 bg-[linear-gradient(135deg,#f8fafc,#eff6ff)] p-5">
+        <div className="border-b border-slate-100 bg-gradient-to-br from-slate-50 to-blue-50 p-5">
         <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
           <div>
             <p className="lgu-kicker">{isCdwView ? 'My CDC Information' : 'CDC Directory'}</p>

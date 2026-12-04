@@ -103,19 +103,23 @@ const Charts = () => {
   const [activeInsight, setActiveInsight] = useState(null);
 
   useEffect(() => {
-    const headers = {
-      Authorization: `Bearer ${localStorage.getItem('access')}`,
-    };
-
+    let active = true;
     Promise.all([
-      api.get('/performance/', { headers }),
-      api.get('/cdcs/', { headers }),
+      api.get('/performance/'),
+      api.get('/cdcs/'),
     ])
       .then(([performanceRes, cdcRes]) => {
+        if (!active) return;
         setPerformanceRows(Array.isArray(performanceRes.data) ? performanceRes.data : []);
         setCdcRows(Array.isArray(cdcRes.data) ? cdcRes.data : []);
       })
-      .catch((err) => console.log(err));
+      .catch(() => {
+        if (active) {
+          setPerformanceRows([]);
+          setCdcRows([]);
+        }
+      });
+    return () => { active = false; };
   }, []);
 
   const rankedPerformance = useMemo(

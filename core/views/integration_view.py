@@ -35,13 +35,13 @@ def get_requested_academic_year(request):
     academic_year_id = request.query_params.get('academic_year')
     if academic_year_id:
         try:
-            return AcademicYear.objects.get(id=academic_year_id)
-        except AcademicYear.DoesNotExist:
+            return AcademicYear.objects.get(id=int(academic_year_id))
+        except (AcademicYear.DoesNotExist, ValueError, TypeError):
             return AcademicYear.get_current()
     return AcademicYear.get_current()
 
 
-class BarangayPopulationMetricsViewSet(viewsets.ModelViewSet):
+class BarangayPopulationMetricsViewSet(viewsets.ReadOnlyModelViewSet):
     """
     Provides access to population metrics for all barangays.
     Shows age-group breakdowns, vulnerable populations, etc.
@@ -74,12 +74,15 @@ class BarangayPopulationMetricsViewSet(viewsets.ModelViewSet):
             )
         
         try:
-            academic_year = get_requested_academic_year(request)
-            metrics = BarangayPopulationMetrics.objects.get(
-                barangay_id=barangay_id,
-                academic_year=academic_year,
-                source_submission__status='current_basis',
+            barangay_pk = int(barangay_id)
+        except (ValueError, TypeError):
+            return Response(
+                {'error': 'barangay_id must be a valid integer'},
+                status=status.HTTP_400_BAD_REQUEST
             )
+
+        try:
+            metrics = self.get_queryset().get(barangay_id=barangay_pk)
             serializer = self.get_serializer(metrics)
             return Response(serializer.data)
         except BarangayPopulationMetrics.DoesNotExist:
@@ -89,7 +92,7 @@ class BarangayPopulationMetricsViewSet(viewsets.ModelViewSet):
             )
 
 
-class EnrollmentDataViewSet(viewsets.ModelViewSet):
+class EnrollmentDataViewSet(viewsets.ReadOnlyModelViewSet):
     """
     Current enrollment data by barangay and program.
     """
@@ -111,8 +114,7 @@ class EnrollmentDataViewSet(viewsets.ModelViewSet):
     @action(detail=False, methods=['get'])
     def summary(self, request):
         """Get summary of enrollment across all barangays"""
-        academic_year = get_requested_academic_year(request)
-        enrollments = EnrollmentData.objects.filter(academic_year=academic_year)
+        enrollments = self.get_queryset()
         
         total_enrolled_0_5 = sum(e.total_enrolled_0_5 for e in enrollments)
         total_enrolled_6_12 = sum(e.enrolled_6_12 for e in enrollments)
@@ -399,6 +401,6 @@ class DataIntegrationLogViewSet(viewsets.ReadOnlyModelViewSet):
                 status=status.HTTP_400_BAD_REQUEST
             )
         
-        logs = DataIntegrationLog.objects.filter(integration_type=integration_type).order_by('-timestamp')
+        logs = self.get_queryset().filter(integration_type=integration_type).order_by('-timestamp')
         serializer = self.get_serializer(logs, many=True)
         return Response(serializer.data)

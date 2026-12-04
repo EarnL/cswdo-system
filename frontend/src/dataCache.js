@@ -89,7 +89,7 @@ export function installDataCache(client, getIdentity, {
         if (mutation) { writes += 1; invalidate(); }
         const readVersion = version;
         const requestIdentity = identity;
-        const activity = beginRequest();
+        const activity = request.silent ? null : beginRequest();
         const transportRequest = { ...request, headers: new axios.AxiosHeaders(request.headers) };
         // Revalidate the browser HTTP cache on network reads without changing
         // the memory cache key or the caller's request configuration.
@@ -116,7 +116,7 @@ export function installDataCache(client, getIdentity, {
           }
           return response;
         }).finally(() => {
-          endRequest(activity);
+          if (activity != null) endRequest(activity);
           if (pending.get(pendingKey) === promise) pending.delete(pendingKey);
           // Invalidate on both sides of a write so reads made while it was running
           // cannot leave pre-update results in the cache, even if the request fails.

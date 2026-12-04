@@ -10,13 +10,23 @@ import { NotificationProvider } from './NotificationContext';
 function AdminLayout() {
   const location = useLocation();
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(() => {
-    const saved = window.localStorage.getItem('cswdoSidebarCollapsed');
-    return saved ? JSON.parse(saved) : false;
+    try {
+      const saved = window.localStorage.getItem('cswdoSidebarCollapsed');
+      return saved ? Boolean(JSON.parse(saved)) : false;
+    } catch {
+      return false;
+    }
   });
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   useEffect(() => {
-    window.localStorage.setItem('cswdoSidebarCollapsed', JSON.stringify(isSidebarCollapsed));
+    try {
+      window.localStorage.setItem('cswdoSidebarCollapsed', JSON.stringify(isSidebarCollapsed));
+    } catch {
+      // Ignore storage write errors.
+    }
   }, [isSidebarCollapsed]);
+
   const navItems = [
     { section: 'Main', href: '/admin', label: 'Dashboard', icon: 'dashboard' },
     { section: 'Main', href: '/admin/notifications', label: 'Notifications', icon: 'bell' },
@@ -39,33 +49,55 @@ function AdminLayout() {
     { section: 'Account', href: '/admin/profile', label: 'My Profile', icon: 'profile' },
   ];
 
-  const layoutMarginClass = isSidebarCollapsed ? 'ml-20' : 'ml-20 lg:ml-72';
+  const activeNav = navItems
+    .filter((item) => location.pathname === item.href || location.pathname.startsWith(`${item.href}/`))
+    .sort((a, b) => b.href.length - a.href.length)[0];
+  const layoutMarginClass = isSidebarCollapsed ? 'ml-0 lg:ml-20' : 'ml-0 lg:ml-72';
 
   return (
     <NotificationProvider>
     <div className="lgu-shell h-screen overflow-hidden">
+      <a
+        href="#workspace-main"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[9999] focus:rounded-lg focus:bg-brand-navy focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-white"
+      >
+        Skip to main content
+      </a>
       <Sidebar
         navItems={navItems}
         collapsed={isSidebarCollapsed}
         onToggle={() => setIsSidebarCollapsed((prev) => !prev)}
+        mobileOpen={mobileMenuOpen}
+        onMobileClose={() => setMobileMenuOpen(false)}
       />
 
       <div className={`${layoutMarginClass} flex h-screen flex-col overflow-y-auto transition-all duration-300`}>
-        <header className="app-header-enter sticky top-0 z-20 border-b border-brand-border bg-brand-soft shadow-sm backdrop-blur">
-          <div className="flex items-center justify-between gap-4 px-4 py-4 sm:px-6">
-            <div className="flex items-center gap-4">
-              <div>
-                <p className="text-xs font-semibold uppercase tracking-wide text-brand-hover">CSWDO Lucena City</p>
-                <h1 className="text-xl font-bold text-brand-navy sm:text-2xl">Admin Workspace</h1>
+        <header className="app-header-enter sticky top-0 z-20 border-b border-brand-border bg-brand-soft/95 shadow-sm backdrop-blur">
+          <div className="flex items-center justify-between gap-3 px-4 py-3.5 sm:px-6">
+            <div className="flex min-w-0 items-center gap-3">
+              <button
+                id="mobile-menu-toggle"
+                type="button"
+                onClick={() => setMobileMenuOpen(true)}
+                aria-label="Open navigation menu"
+                aria-expanded={mobileMenuOpen}
+                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-700 hover:border-brand-navy hover:text-brand-navy lg:hidden"
+              >
+                <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+                  <path d="M4 7h16M4 12h16M4 17h16" />
+                </svg>
+              </button>
+              <div className="min-w-0">
+                <p className="text-xs font-semibold uppercase tracking-wide text-brand-hover">CSWDO Lucena City · Admin</p>
+                <p className="truncate text-lg font-bold text-brand-navy sm:text-xl">{activeNav?.label || 'Admin Workspace'}</p>
               </div>
             </div>
-            <div className="flex items-center gap-4">
+            <div className="flex shrink-0 items-center gap-2.5 sm:gap-3">
               <ThemeToggle />
               <NotificationBell />
               <div className="hidden items-center gap-3 sm:flex">
                 <HeaderProfileChip
                   href="/admin/profile"
-                  variant="admin"
                   fallbackTitle="Admin"
                   fallbackSubtitle="Lucena City"
                 />
@@ -75,7 +107,7 @@ function AdminLayout() {
           </div>
         </header>
 
-        <main className="flex-1 p-3 sm:p-4">
+        <main id="workspace-main" className="flex-1 p-3 sm:p-5">
           <div key={location.pathname} className="app-page-enter motion-stagger">
             <Outlet />
           </div>

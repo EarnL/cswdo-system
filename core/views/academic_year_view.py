@@ -5,13 +5,13 @@ from rest_framework.response import Response
 
 from core.models import AcademicYear
 from core.serializers.academic_year_serializer import AcademicYearSerializer
-from core.permissions import PlanningReadOnlyAuthenticated
+from core.permissions import AuthenticatedReadManagerWrite
 
 
 class AcademicYearViewSet(viewsets.ModelViewSet):
     queryset = AcademicYear.objects.all()
     serializer_class = AcademicYearSerializer
-    permission_classes = [PlanningReadOnlyAuthenticated]
+    permission_classes = [AuthenticatedReadManagerWrite]
 
     @action(detail=False, methods=['get'])
     def current(self, request):

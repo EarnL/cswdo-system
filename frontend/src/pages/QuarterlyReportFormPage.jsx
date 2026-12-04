@@ -383,7 +383,7 @@ function QuarterlyReportFormPage() {
 
 
         <section className="overflow-hidden rounded-lg border border-slate-200 bg-white shadow-sm">
-          <div className="border-b border-slate-100 bg-[linear-gradient(135deg,#f8fafc,#eff6ff)] p-6">
+          <div className="border-b border-slate-100 bg-gradient-to-br from-slate-50 to-blue-50 p-6">
           <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
             <div>
               <Link to="/cdw/reports" className="text-sm font-semibold text-[#0f4b94] hover:text-[#0b3b76]">

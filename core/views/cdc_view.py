@@ -208,19 +208,13 @@ class CDCViewSet(viewsets.ModelViewSet):
     @action(detail=False, methods=['get'])
     def pending_accreditation(self, request):
         """Get all CDCs pending accreditation"""
-        cdcs = CDC.objects.filter(accreditation_status__in=['pending', 'under_review', 'expired'])
-        assigned_to_me = request.query_params.get('assigned_to_me')
-        if assigned_to_me in ['true', '1'] and request.user.is_authenticated:
-            cdcs = cdcs.filter(assigned_cdw=request.user)
+        cdcs = self.get_queryset().filter(accreditation_status__in=['pending', 'under_review', 'expired'])
         serializer = self.get_serializer(cdcs, many=True)
         return Response(serializer.data)
 
     @action(detail=False, methods=['get'])
     def expired_licenses(self, request):
         """Get all CDCs with expired licenses"""
-        cdcs = CDC.objects.filter(accreditation_status='expired')
-        assigned_to_me = request.query_params.get('assigned_to_me')
-        if assigned_to_me in ['true', '1'] and request.user.is_authenticated:
-            cdcs = cdcs.filter(assigned_cdw=request.user)
+        cdcs = self.get_queryset().filter(accreditation_status='expired')
         serializer = self.get_serializer(cdcs, many=True)
         return Response(serializer.data)

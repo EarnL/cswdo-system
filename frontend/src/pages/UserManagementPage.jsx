@@ -3,6 +3,7 @@ import api from '../api';
 import ProfilePicture from '../components/ProfilePicture';
 import { refreshData } from '../dataCache';
 import { TableSkeleton } from '../components/LoadingState';
+import ConfirmDialog from '../components/ConfirmDialog';
 
 const roleOptions = [
   { value: 'all', label: 'All System Users', shortLabel: 'All', accent: 'from-slate-700 to-slate-950', surface: 'bg-slate-50', ring: 'ring-slate-200' },
@@ -83,6 +84,7 @@ function UserManagementPage() {
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
   const [savingId, setSavingId] = useState(null);
+  const [confirmDeactivateUser, setConfirmDeactivateUser] = useState(null);
 
   const cdcOptions = useMemo(
     () => cdcs.map((cdc) => ({
@@ -559,7 +561,7 @@ function UserManagementPage() {
                       <button
                         type="button"
                         disabled={savingId === user.id}
-                        onClick={() => setAccountStatus(user, !user.is_active)}
+                        onClick={() => (user.is_active ? setConfirmDeactivateUser(user) : setAccountStatus(user, true))}
                         className={`rounded-md px-3 py-1.5 text-xs font-bold transition ${user.is_active ? 'bg-rose-600 text-white hover:bg-rose-700' : 'bg-emerald-600 text-white hover:bg-emerald-700'}`}
                       >
                         {user.is_active ? 'Deactivate' : 'Activate'}
@@ -577,8 +579,30 @@ function UserManagementPage() {
         </section>
       )}
 
+      <ConfirmDialog
+        open={Boolean(confirmDeactivateUser)}
+        title="Deactivate user account?"
+        message={confirmDeactivateUser ? `Deactivating @${confirmDeactivateUser.username} will immediately prevent them from signing in. You can reactivate this account later.` : ''}
+        confirmLabel="Deactivate Account"
+        tone="danger"
+        busy={Boolean(confirmDeactivateUser && savingId === confirmDeactivateUser.id)}
+        onCancel={() => setConfirmDeactivateUser(null)}
+        onConfirm={async () => {
+          const target = confirmDeactivateUser;
+          setConfirmDeactivateUser(null);
+          if (target) await setAccountStatus(target, false);
+        }}
+      />
+
       {modal ? (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/45 p-4">
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/45 p-4"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) closeModal();
+          }}
+        >
           <section className="max-h-[90vh] w-full max-w-3xl overflow-y-auto rounded-lg bg-white p-6 shadow-2xl">
             <div className="mb-5 flex items-start justify-between gap-4">
               <div>

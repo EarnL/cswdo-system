@@ -680,7 +680,7 @@ function AccreditationPage() {
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
               <h2 className="text-xl font-black text-slate-900">{selected.cdc_name}</h2>
-              <Link className="mt-2 inline-block font-semibold text-blue-700 underline" to={`/admin/daycare-centers/${selected.cdc}/pre-opening`}>Review pre-opening requirements</Link>
+              <Link className="mt-2 inline-block font-semibold text-blue-700 underline" to={`/cdw/accreditation-requirements/${selected.cdc}`}>Review pre-opening requirements</Link>
               <p className="text-sm text-slate-500">{selected.status_label}</p>
             </div>
             <ScorePanel request={selected} />
@@ -858,7 +858,7 @@ function AdminAccreditationReview({
     <section className="space-y-5">
       <div className="rounded-lg border border-slate-200 bg-white p-5 shadow-sm">
         <Link to="/admin/accreditation" className="text-sm font-bold text-[#0f4b94] hover:text-[#0b3b76]">
-          ? Back to Accreditation
+          &larr; Back to Accreditation
         </Link>
         <div className="mt-4 flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
           <div>

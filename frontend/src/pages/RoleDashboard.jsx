@@ -145,7 +145,7 @@ function RoleDashboard({ role }) {
       <div className="space-y-4">
         <section className="overflow-hidden rounded-2xl border border-sky-100 bg-white shadow-[0_18px_48px_-38px_rgba(15,23,42,0.45)]">
           <div className="grid lg:grid-cols-[1.2fr_0.8fr]">
-            <div className="bg-[linear-gradient(135deg,_#f8fdff_0%,_#eef7ff_48%,_#f8fafc_100%)] p-5">
+            <div className="bg-gradient-to-br from-sky-50 via-blue-50 to-slate-50 p-5">
               <p className="text-xs font-semibold uppercase tracking-wide text-sky-700">CSWDO Staff Workspace</p>
               <h2 className="mt-2 text-2xl font-bold text-slate-900">Staff Workspace</h2>
             </div>

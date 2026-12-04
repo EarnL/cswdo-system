@@ -89,6 +89,18 @@ class SpecialNeedsAssessmentViewSet(viewsets.ModelViewSet):
             return permission_error
         return super().partial_update(request, *args, **kwargs)
 
+    def destroy(self, request, *args, **kwargs):
+        instance = self.get_object()
+        permission_error = self._ensure_cdw_can_encode(instance.cdc)
+        if permission_error:
+            return permission_error
+        if instance.status == 'submitted':
+            return Response(
+                {'error': 'Submitted Special Needs Assessments cannot be deleted.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        return super().destroy(request, *args, **kwargs)
+
     @action(detail=True, methods=['post'])
     def submit(self, request, pk=None):
         assessment = self.get_object()
@@ -234,7 +246,7 @@ class SpecialNeedsAssessmentViewSet(viewsets.ModelViewSet):
                 )
             rows.append('</table>')
         score_rows = ''.join(
-            f'<tr><td>{escape(str(domain).replace("_", " ").title())}</td><td>{values.get("raw_score", "")}</td><td>{escape(str(scaled_scores.get(domain, "")))}</td></tr>'
+            f'<tr><td>{escape(str(domain).replace("_", " ").title())}</td><td>{escape(str(values.get("raw_score", "")))}</td><td>{escape(str(scaled_scores.get(domain, "")))}</td></tr>'
             for domain, values in domain_scores.items()
             if isinstance(values, dict) and domain != 'scaled_scores'
         )

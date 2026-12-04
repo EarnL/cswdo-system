@@ -180,6 +180,8 @@ class CurriculumBaseViewSet(viewsets.ModelViewSet):
                 cdc__accreditation_status='accredited',
                 cdc__license_expiry_date__gte=timezone.localdate(),
             )
+        elif user.role not in ['staff', 'admin']:
+            return queryset.none()
         if cdc_id:
             queryset = queryset.filter(cdc_id=cdc_id)
         return queryset

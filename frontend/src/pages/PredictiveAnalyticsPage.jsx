@@ -392,7 +392,7 @@ function PredictiveAnalyticsPage() {
 
           <section className="rounded-xl border border-slate-200 bg-white p-5">
             <h2 className="text-lg font-black text-slate-950">Barangay demand and future coverage</h2>
-            <p className="mt-1 text-xs text-slate-500">Projected ages 3?4 population. Child counts are rounded; averages may contain decimals.</p>
+            <p className="mt-1 text-xs text-slate-500">Projected ages 3–4 population. Child counts are rounded; averages may contain decimals.</p>
             <div className="mt-4 overflow-x-auto"><table className="w-full min-w-[1000px] text-left text-sm [&_th]:px-4 [&_th]:py-3 [&_td]:px-4 [&_td]:py-3 [&_tbody_tr]:border-b [&_tbody_tr]:border-slate-100"><thead className="bg-slate-50 text-slate-600"><tr><th>Barangay</th><th>Basis</th><th>Eligible children</th><th>Projected enrollment</th><th>Capacity</th><th>Coverage gap</th><th title="Average difference between past predictions and recorded counts. Lower is better; this is not a count of individual children.">Average past error</th></tr></thead><tbody>{(forecast?.barangay_forecasts || []).map(row => { const point = row.forecast_points[row.forecast_points.length - 1]; return <tr key={row.barangay_id}><td className="font-semibold">{row.barangay}</td><td>{basisLabel(row.evidence_level)}</td><td>{formatNumber(point.eligible_children)}</td><td>{formatNumber(point.projected_enrollment)}</td><td>{formatNumber(point.capacity)}</td><td>{formatNumber(point.coverage_gap)}</td><td>{row.validation?.held_out_periods ? `${row.validation.mean_absolute_error_children} children (${row.validation.held_out_periods} periods)` : 'Not enough history'}</td></tr>; })}</tbody></table></div>
           </section>
           <section>

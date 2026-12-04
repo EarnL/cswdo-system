@@ -1,6 +1,7 @@
 import axios from 'axios';
 import { beginRequest, endRequest } from './requestActivity';
 import { installDataCache, registerDataCache } from './dataCache';
+import { clearStoredSession } from './utils/authSession';
 
 const api = axios.create({
   baseURL: '/api',
@@ -50,6 +51,9 @@ api.interceptors.response.use(
   (response) => response,
   async (error) => {
     const originalRequest = error.config;
+    if (!originalRequest) {
+      return Promise.reject(error);
+    }
 
     // If error is 401 and we haven't already retried
     if (
@@ -63,19 +67,22 @@ api.interceptors.response.use(
       try {
         const refresh = localStorage.getItem('refresh');
         attemptedRefresh = refresh;
-        if (refresh) {
-          const response = await renewSession(refresh);
-
-          // Retry original request with new token
-          originalRequest.headers.Authorization = `Bearer ${response.data.access}`;
-          return api(originalRequest);
+        if (!refresh) {
+          if (localStorage.getItem('access')) {
+            clearStoredSession({ notify: true });
+            window.location.href = '/login';
+          }
+          return Promise.reject(error);
         }
+        const response = await renewSession(refresh);
+
+        // Retry original request with new token
+        originalRequest.headers.Authorization = `Bearer ${response.data.access}`;
+        return api(originalRequest);
       } catch (refreshError) {
         // Refresh failed, clear tokens and redirect to login
         if (localStorage.getItem('refresh') === attemptedRefresh) {
-          localStorage.removeItem('access');
-          localStorage.removeItem('refresh');
-          localStorage.removeItem('role');
+          clearStoredSession({ notify: true });
           window.location.href = '/login';
         }
         return Promise.reject(refreshError);

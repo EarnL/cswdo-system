@@ -21,6 +21,18 @@ function AnalyticsInsight({
   }
 
   if (interactive) {
+    if (Component !== 'button' && Component !== 'a') {
+      componentProps.role = props.role || 'button';
+      componentProps.tabIndex = props.tabIndex ?? 0;
+      componentProps.onKeyDown = (event) => {
+        props.onKeyDown?.(event);
+        if (!event.defaultPrevented && (event.key === 'Enter' || event.key === ' ')) {
+          event.preventDefault();
+          event.stopPropagation();
+          onOpen(insight);
+        }
+      };
+    }
     componentProps.onClick = (event) => {
       props.onClick?.(event);
       if (!event.defaultPrevented) {

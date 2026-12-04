@@ -14,13 +14,9 @@ const PerformanceTable = ({ rows: providedRows, limit, compact = false }) => {
   useEffect(() => {
     if (providedRows) return;
 
-    api.get('/performance/', {
-      headers: {
-        Authorization: `Bearer ${localStorage.getItem('access')}`,
-      },
-    })
+    api.get('/performance/')
       .then((res) => setData(res.data))
-      .catch((err) => console.log(err));
+      .catch(() => setData([]));
   }, [providedRows]);
 
   const rows = useMemo(() => {
@@ -35,13 +31,13 @@ const PerformanceTable = ({ rows: providedRows, limit, compact = false }) => {
         <table className="min-w-[760px] border-separate border-spacing-0">
           <thead>
             <tr>
-              <th className="bg-slate-950 px-4 py-3 text-left text-xs font-black uppercase tracking-wide text-white">CDC</th>
-              <th className="bg-slate-950 px-4 py-3 text-left text-xs font-black uppercase tracking-wide text-white">Score</th>
-              <th className="bg-slate-950 px-4 py-3 text-left text-xs font-black uppercase tracking-wide text-white">Status</th>
+              <th className="bg-brand-tint px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-brand-navy">CDC</th>
+              <th className="bg-brand-tint px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-brand-navy">Score</th>
+              <th className="bg-brand-tint px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-brand-navy">Status</th>
               {!compact ? (
-                <th className="bg-slate-950 px-4 py-3 text-left text-xs font-black uppercase tracking-wide text-white">Reward</th>
+                <th className="bg-brand-tint px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-brand-navy">Reward</th>
               ) : null}
-              <th className="bg-slate-950 px-4 py-3 text-left text-xs font-black uppercase tracking-wide text-white">Signal</th>
+              <th className="bg-brand-tint px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-brand-navy">Signal</th>
             </tr>
           </thead>
           <tbody>

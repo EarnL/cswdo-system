@@ -17,6 +17,8 @@ import ChildTransfers from '../components/ChildTransfers';
 import ChartInsightModal from '../components/ChartInsightModal';
 import { LoadingSpinner, LoadingState } from '../components/LoadingState';
 import { getExtremes, simpleFinding, sliceInsight } from '../utils/chartInsights';
+import { escapeHtml } from '../utils/htmlEscape';
+import { toast } from '../components/ToastProvider';
 
 ChartJS.register(ArcElement, BarElement, CategoryScale, LinearScale, Title, Tooltip, Legend);
 
@@ -231,7 +233,7 @@ function PopulationDataPage() {
   const handleDownload = (data) => {
     if (isActionProcessing) return;
     if (!data?.data_file) {
-      alert('No uploaded file is available for download.');
+      toast.warning('No uploaded file is available for download.');
       return;
     }
     window.open(data.data_file, '_blank', 'noopener,noreferrer');
@@ -415,7 +417,7 @@ function PopulationDataPage() {
 
   const handleExportBarangayCsv = () => {
     if (!filteredBarangayRows.length) {
-      alert('No barangay summary is available for export.');
+      toast.warning('No barangay summary is available for export.');
       return;
     }
 
@@ -472,7 +474,7 @@ function PopulationDataPage() {
 
     const printWindow = window.open('', '_blank', 'width=1100,height=850');
     if (!printWindow) {
-      alert('Please allow pop-ups to print the planning summary.');
+      toast.warning('Please allow pop-ups to print the planning summary.');
       return;
     }
 
@@ -480,26 +482,27 @@ function PopulationDataPage() {
       .map(
         ([barangay, data]) => `
           <tr>
-            <td>${barangay}</td>
-            <td>${formatNumber(data.count)}</td>
-            <td>${formatNumber(data.children_total)}</td>
-            <td>${formatNumber(data.under_five_total)}</td>
-            <td>${formatNumber(data.school_age_total)}</td>
-            <td>${formatNumber(data.adolescent_total)}</td>
-            <td>${data.planning_priority || 'standard'}</td>
+            <td>${escapeHtml(barangay)}</td>
+            <td>${escapeHtml(formatNumber(data.count))}</td>
+            <td>${escapeHtml(formatNumber(data.children_total))}</td>
+            <td>${escapeHtml(formatNumber(data.under_five_total))}</td>
+            <td>${escapeHtml(formatNumber(data.school_age_total))}</td>
+            <td>${escapeHtml(formatNumber(data.adolescent_total))}</td>
+            <td>${escapeHtml(data.planning_priority || 'standard')}</td>
           </tr>
         `
       )
       .join('');
 
-    const highlights = (analysis.planning_highlights || []).map((item) => `<li>${item}</li>`).join('');
-    const topBarangayLabel = executiveSummary.highest_child_population_barangay?.barangay || 'N/A';
+    const highlights = (analysis.planning_highlights || []).map((item) => `<li>${escapeHtml(item)}</li>`).join('');
+    const topBarangayLabel = escapeHtml(executiveSummary.highest_child_population_barangay?.barangay || 'N/A');
     const topBarangayCount = executiveSummary.highest_child_population_barangay?.children_total || 0;
+    const safeTitle = escapeHtml(selectedAnalysis.title);
 
     printWindow.document.write(`
       <html>
         <head>
-          <title>${selectedAnalysis.title} - CSWDO Planning Summary</title>
+          <title>${safeTitle} - CSWDO Planning Summary</title>
           <style>
             body { font-family: Arial, sans-serif; margin: 32px; color: #0f172a; }
             h1, h2, h3 { margin-bottom: 8px; }
@@ -515,14 +518,14 @@ function PopulationDataPage() {
         <body>
           <h1>CSWDO Barangay Population Planning Summary</h1>
           <div class="meta">
-            <p><strong>Submission:</strong> ${selectedAnalysis.title}</p>
-            <p><strong>Prepared from analytics dashboard:</strong> ${new Date().toLocaleDateString()}</p>
+            <p><strong>Submission:</strong> ${safeTitle}</p>
+            <p><strong>Prepared from analytics dashboard:</strong> ${escapeHtml(new Date().toLocaleDateString())}</p>
           </div>
           <div class="cards">
-            <div class="card"><strong>Total Population</strong><br />${formatNumber(executiveSummary.total_population || selectedAnalysis.total_population)}</div>
-            <div class="card"><strong>Children 0-17</strong><br />${formatNumber(executiveSummary.child_population)}</div>
-            <div class="card"><strong>Under Five</strong><br />${formatNumber(executiveSummary.under_five_population)}</div>
-            <div class="card"><strong>Top Child Concentration</strong><br />${topBarangayLabel} (${formatNumber(topBarangayCount)})</div>
+            <div class="card"><strong>Total Population</strong><br />${escapeHtml(formatNumber(executiveSummary.total_population || selectedAnalysis.total_population))}</div>
+            <div class="card"><strong>Children 0-17</strong><br />${escapeHtml(formatNumber(executiveSummary.child_population))}</div>
+            <div class="card"><strong>Under Five</strong><br />${escapeHtml(formatNumber(executiveSummary.under_five_population))}</div>
+            <div class="card"><strong>Top Child Concentration</strong><br />${topBarangayLabel} (${escapeHtml(formatNumber(topBarangayCount))})</div>
           </div>
           <h2>Planning Highlights</h2>
           <ul>${highlights}</ul>

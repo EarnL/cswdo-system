@@ -19,6 +19,7 @@ import CdcMarkerCluster, { CdcMapMarker } from './CdcMarkerCluster';
 import { capacityStatus, capacityVisual, centerCount, underservedReasons, ratioVisual, objectiveVisual, objectiveLegends } from './mapObjectives';
 import lucenaBarangays from '../data/lucenaBarangays_simplified.json';
 import { LoadingState } from './LoadingState';
+import { escapeHtml } from '../utils/htmlEscape';
 
 const DEFAULT_CENTER = [13.9411, 121.6177];
 const LUCENA_CITY_BOUNDS = [
@@ -687,12 +688,12 @@ const HeatmapMap = ({ expanded = false, exitHref = '', dashboard = false }) => {
   const renderMapCanvas = (height, minHeight) => (
     <div className="relative" style={{ height, minHeight, width: '100%' }}>
       <MapContainer
-        className="lucena-focus-map"
+        className="lucena-focus-map lucena-map-bg"
         center={DEFAULT_CENTER}
         zoom={12}
         zoomSnap={0.25}
         maxZoom={18}
-        style={{ height: '100%', minHeight, width: '100%', background: '#dbeafe' }}
+        style={{ height: '100%', minHeight, width: '100%' }}
         scrollWheelZoom
       >
       <TileLayer
@@ -723,10 +724,10 @@ const HeatmapMap = ({ expanded = false, exitHref = '', dashboard = false }) => {
           });
           layer.bindPopup(`
             <div class="text-sm">
-              <strong>${getBarangayFeatureName(feature)}</strong><br/>
-              CDCs: ${centerCount(row)}<br/>
-              Children 3-4: ${row?.has_population_data ? formatNumber(row.children_3_4 ?? row.children_0_5) : 'Not available'}<br/>
-              Enrolled: ${formatNumber(row?.enrollment || 0)}
+              <strong>${escapeHtml(getBarangayFeatureName(feature))}</strong><br/>
+              CDCs: ${escapeHtml(centerCount(row))}<br/>
+              Children 3-4: ${row?.has_population_data ? escapeHtml(formatNumber(row.children_3_4 ?? row.children_0_5)) : 'Not available'}<br/>
+              Enrolled: ${escapeHtml(formatNumber(row?.enrollment || 0))}
             </div>
           `);
         }}
@@ -782,7 +783,7 @@ const HeatmapMap = ({ expanded = false, exitHref = '', dashboard = false }) => {
 
   if (loading) {
     return (
-      <div className="rounded-2xl border border-slate-200 bg-[linear-gradient(145deg,#f8fafc,#e2e8f0)] p-4">
+      <div className="rounded-2xl border border-slate-200 bg-gradient-to-br from-slate-50 to-slate-200 p-4">
         <div className={`flex ${expanded ? 'h-[78vh] min-h-[720px]' : dashboard ? 'h-[420px]' : 'h-[620px]'} items-center justify-center`}>
           <LoadingState title="Loading map data..." message="Preparing barangay coverage and CDC markers." />
         </div>

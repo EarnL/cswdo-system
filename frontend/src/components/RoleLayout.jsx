@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { createContext, useContext, useEffect, useState } from 'react';
 import { Outlet, useLocation } from 'react-router-dom';
 import Sidebar from './Sidebar';
 import ThemeToggle from './ThemeProvider';
@@ -8,6 +8,8 @@ import HeaderProfileChip from './HeaderProfileChip';
 import { NotificationProvider } from './NotificationContext';
 import api from '../api';
 import './CHOWorkspace.css';
+
+const InsideRoleLayoutContext = createContext(false);
 
 const roleInfo = {
   cdw: {
@@ -80,23 +82,34 @@ const roleInfo = {
 };
 
 function RoleLayout({ role, children }) {
+  const insideLayout = useContext(InsideRoleLayoutContext);
   const location = useLocation();
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(() => {
-    const saved = window.localStorage.getItem('cswdoSidebarCollapsed');
-    return saved ? JSON.parse(saved) : false;
+    try {
+      const saved = window.localStorage.getItem('cswdoSidebarCollapsed');
+      return saved ? Boolean(JSON.parse(saved)) : false;
+    } catch {
+      return false;
+    }
   });
-  const [cdwGrantReady, setCdwGrantReady] = useState(true);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [cdwGrantReady, setCdwGrantReady] = useState(role !== 'cdw');
 
   useEffect(() => {
-    window.localStorage.setItem('cswdoSidebarCollapsed', JSON.stringify(isSidebarCollapsed));
-  }, [isSidebarCollapsed]);
+    if (insideLayout) return;
+    try {
+      window.localStorage.setItem('cswdoSidebarCollapsed', JSON.stringify(isSidebarCollapsed));
+    } catch {
+      // Ignore storage write errors.
+    }
+  }, [isSidebarCollapsed, insideLayout]);
 
   useEffect(() => {
-    if (role !== 'cdw') return;
+    if (insideLayout || role !== 'cdw') return undefined;
     let mounted = true;
     async function loadGrantStatus() {
       try {
-        const response = await api.get('/cdcs/', { params: { assigned_to_me: true }, cache: false });
+        const response = await api.get('/cdcs/', { params: { assigned_to_me: true }, cache: false, silent: true });
         const assignedCdc = Array.isArray(response.data) ? response.data[0] : null;
         if (mounted) setCdwGrantReady(Boolean(assignedCdc?.has_valid_grant_to_operate));
       } catch (error) {
@@ -107,7 +120,11 @@ function RoleLayout({ role, children }) {
     return () => {
       mounted = false;
     };
-  }, [role]);
+  }, [role, insideLayout]);
+
+  if (insideLayout) {
+    return <>{children || <Outlet />}</>;
+  }
 
   const info = roleInfo[role] || roleInfo.staff;
   const profileHref = {
@@ -117,7 +134,7 @@ function RoleLayout({ role, children }) {
     planning: '/planning/profile',
   }[role] || '/admin/profile';
 
-  const layoutMarginClass = isSidebarCollapsed ? 'ml-20' : 'ml-20 lg:ml-72';
+  const layoutMarginClass = isSidebarCollapsed ? 'ml-0 lg:ml-20' : 'ml-0 lg:ml-72';
   const cdwPreGrantAllowed = new Set([
     '/cdw',
     '/cdw/notifications',
@@ -128,50 +145,74 @@ function RoleLayout({ role, children }) {
   const visibleNavItems = role === 'cdw' && !cdwGrantReady
     ? info.navItems.filter((item) => cdwPreGrantAllowed.has(item.href))
     : info.navItems;
+  const activeNav = visibleNavItems
+    .filter((item) => location.pathname === item.href || location.pathname.startsWith(`${item.href}/`))
+    .sort((a, b) => b.href.length - a.href.length)[0];
 
   return (
-    <NotificationProvider>
-    <div className={`lgu-shell h-screen overflow-hidden ${role === 'cho' ? 'cho-workspace' : ''}`}>
-      <Sidebar
-        navItems={visibleNavItems}
-        subtitle={info.fullTitle}
-        collapsed={isSidebarCollapsed}
-        onToggle={() => setIsSidebarCollapsed((prev) => !prev)}
-      />
+    <InsideRoleLayoutContext.Provider value={true}>
+      <NotificationProvider>
+        <div className={`lgu-shell h-screen overflow-hidden ${role === 'cho' ? 'cho-workspace' : ''}`}>
+          <a
+            href="#workspace-main"
+            className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[9999] focus:rounded-lg focus:bg-brand-navy focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-white"
+          >
+            Skip to main content
+          </a>
+          <Sidebar
+            navItems={visibleNavItems}
+            subtitle={info.fullTitle}
+            collapsed={isSidebarCollapsed}
+            onToggle={() => setIsSidebarCollapsed((prev) => !prev)}
+            mobileOpen={mobileMenuOpen}
+            onMobileClose={() => setMobileMenuOpen(false)}
+          />
 
-      <div className={`${layoutMarginClass} flex h-screen flex-col overflow-y-auto transition-all duration-300`}>
-        <header className="app-header-enter sticky top-0 z-20 border-b border-brand-border bg-brand-soft shadow-sm backdrop-blur">
-          <div className="flex items-center justify-between gap-4 px-4 py-4 sm:px-6">
-            <div className="flex min-w-0 items-center gap-4">
-              <div className="min-w-0">
-                <p className="text-xs font-semibold uppercase tracking-wide text-brand-hover">{info.fullTitle}</p>
-                <h1 className="truncate text-xl font-bold text-brand-navy sm:text-2xl">{info.title} Workspace</h1>
+          <div className={`${layoutMarginClass} flex h-screen flex-col overflow-y-auto transition-all duration-300`}>
+            <header className="app-header-enter sticky top-0 z-20 border-b border-brand-border bg-brand-soft/95 shadow-sm backdrop-blur">
+              <div className="flex items-center justify-between gap-3 px-4 py-3.5 sm:px-6">
+                <div className="flex min-w-0 items-center gap-3">
+                  <button
+                    id="mobile-menu-toggle"
+                    type="button"
+                    onClick={() => setMobileMenuOpen(true)}
+                    aria-label="Open navigation menu"
+                    aria-expanded={mobileMenuOpen}
+                    className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-700 hover:border-brand-navy hover:text-brand-navy lg:hidden"
+                  >
+                    <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+                      <path d="M4 7h16M4 12h16M4 17h16" />
+                    </svg>
+                  </button>
+                  <div className="min-w-0">
+                    <p className="text-xs font-semibold uppercase tracking-wide text-brand-hover">{info.fullTitle}</p>
+                    <p className="truncate text-lg font-bold text-brand-navy sm:text-xl">{activeNav?.label || `${info.title} Workspace`}</p>
+                  </div>
+                </div>
+                <div className="flex shrink-0 items-center gap-2.5 sm:gap-3">
+                  <ThemeToggle />
+                  <NotificationBell />
+                  <div className="hidden items-center gap-3 sm:flex">
+                    <HeaderProfileChip
+                      href={profileHref}
+                      fallbackTitle={info.title}
+                      fallbackSubtitle="Active"
+                    />
+                  </div>
+                  <LogoutButton className="lgu-button-danger" />
+                </div>
               </div>
-            </div>
-            <div className="flex shrink-0 items-center gap-3">
-              <ThemeToggle />
-              <NotificationBell />
-              <div className="hidden items-center gap-3 sm:flex">
-                <HeaderProfileChip
-                  href={profileHref}
-                  variant="role"
-                  fallbackTitle={info.title}
-                  fallbackSubtitle="Active"
-                />
-              </div>
-              <LogoutButton className="lgu-button-danger" />
-            </div>
-          </div>
-        </header>
+            </header>
 
-        <main className="flex-1 p-3 sm:p-4">
-          <div key={location.pathname} className="app-page-enter motion-stagger">
-            {children || <Outlet />}
+            <main id="workspace-main" className="flex-1 p-3 sm:p-5">
+              <div key={location.pathname} className="app-page-enter motion-stagger">
+                {children || <Outlet />}
+              </div>
+            </main>
           </div>
-        </main>
-      </div>
-    </div>
-    </NotificationProvider>
+        </div>
+      </NotificationProvider>
+    </InsideRoleLayoutContext.Provider>
   );
 }
 

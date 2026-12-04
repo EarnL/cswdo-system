@@ -260,6 +260,13 @@ class SNPPlanningRecommendationSerializer(serializers.ModelSerializer):
         }
 
     def _named_snp_candidates(self, obj):
+        cache = getattr(self, '_named_candidates_cache', None)
+        if cache is None:
+            cache = {}
+            self._named_candidates_cache = cache
+        key = (obj.barangay_id, obj.academic_year_id)
+        if key in cache:
+            return cache[key]
         queryset = Child.objects.filter(
             barangay=obj.barangay,
             academic_year=obj.academic_year,
@@ -270,7 +277,13 @@ class SNPPlanningRecommendationSerializer(serializers.ModelSerializer):
             age = child.age_for_academic_year(obj.academic_year)
             if 3 <= age <= 4:
                 children.append((child, age))
+        cache[key] = children
         return children
+
+    def _is_planning_role(self):
+        request = self.context.get('request')
+        user = getattr(request, 'user', None)
+        return bool(user and getattr(user, 'role', None) in ('planning', 'city_planning'))
 
     def _child_statuses(self, child):
         if child.cdc_id or child.current_status == 'enrolled':
@@ -281,6 +294,16 @@ class SNPPlanningRecommendationSerializer(serializers.ModelSerializer):
 
     def _child_payload(self, child, age):
         enrollment_status, validation_status, suggested_action = self._child_statuses(child)
+        if self._is_planning_role():
+            return {
+                'id': child.id,
+                'age': age,
+                'sex': child.sex,
+                'barangay': child.barangay.name if child.barangay else '',
+                'enrollment_match_status': enrollment_status,
+                'validation_status': validation_status,
+                'suggested_action': suggested_action,
+            }
         return {
             'id': child.id,
             'name': child.name,

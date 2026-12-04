@@ -701,7 +701,7 @@ function ServiceGapAnalyticsPage() {
 
   return (
     <div className="mx-auto max-w-7xl">
-      <section className="overflow-hidden rounded-[28px] border border-sky-100 bg-[linear-gradient(135deg,#e0f2fe_0%,#eff6ff_45%,#f8fafc_100%)] p-3 shadow-[0_26px_80px_-48px_rgba(15,23,42,0.65)] sm:p-5">
+      <section className="overflow-hidden rounded-[28px] border border-sky-100 bg-gradient-to-br from-sky-50 via-blue-50 to-slate-50 p-3 shadow-[0_26px_80px_-48px_rgba(15,23,42,0.65)] sm:p-5">
         <div className="rounded-[24px] border border-white/80 bg-white/95 p-4 shadow-sm sm:p-5">
           <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
             <div>

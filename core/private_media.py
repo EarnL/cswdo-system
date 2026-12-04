@@ -1,4 +1,5 @@
 """Serve uploads through current ownership checks, including browser image links."""
+import os
 from django.apps import apps
 from django.conf import settings
 from django.db.models import FileField
@@ -8,6 +9,9 @@ from rest_framework.response import Response
 from rest_framework.permissions import AllowAny
 from rest_framework_simplejwt.authentication import JWTAuthentication
 from rest_framework.exceptions import AuthenticationFailed
+
+SAFE_INLINE_EXTENSIONS = {'.pdf', '.png', '.jpg', '.jpeg', '.webp', '.gif'}
+SANDBOXED_HTML_EXTENSIONS = {'.html', '.htm'}
 
 
 class MediaAuthenticationCookieMiddleware:
@@ -38,22 +42,28 @@ def can_read_file(user, obj):
     if user.role in ('admin', 'staff'):
         return True
     label = obj._meta.model_name
-    # Do not expose private child/report uploads through a less restrictive file URL.
-    if label in ('report', 'reportdraft', 'specialneedsassessment') and user.role != 'cdw':
-        return False
+    # Do not expose private child, report, pre-opening, or curriculum uploads to unrelated offices.
+    if label in ('report', 'reportdraft', 'specialneedsassessment', 'preopeningrequirement', 'curriculumplan'):
+        if user.role != 'cdw':
+            return False
+        cdc = getattr(obj, 'cdc', None)
+        return bool(cdc and cdc.assigned_cdw_id == user.pk)
     cdc = getattr(obj, 'cdc', None)
     if cdc:
         if user.role == 'cdw':
             return cdc.assigned_cdw_id == user.pk
-        return user.role in ('cho', 'planning', 'city_planning')
+        return user.role in ('planning', 'city_planning')
     if label == 'user':
         return True  # Profile pictures are already part of authenticated user displays.
     if label == 'curriculumguide':
-        if user.role == 'cdw':
-            return obj.status == 'active'
-        return user.role in ('cho', 'planning', 'city_planning')
+        return user.role == 'cdw' and obj.status == 'active'
     if label in ('populationdatasubmission', 'populationdatahistory'):
-        return user.role in ('cho', 'planning', 'city_planning')
+        if user.role == 'cho':
+            owner_id = getattr(obj, 'submitted_by_id', None)
+            if owner_id is None and hasattr(obj, 'submission'):
+                owner_id = getattr(obj.submission, 'submitted_by_id', None)
+            return owner_id == user.pk
+        return user.role in ('planning', 'city_planning')
     return False
 
 
@@ -87,11 +97,17 @@ def private_media(request, path):
                             response['Cache-Control'] = 'private, no-store'
                             response['X-Content-Type-Options'] = 'nosniff'
                             return response
+                    ext = os.path.splitext(path)[1].lower()
                     try:
-                        response = FileResponse(stored.open('rb'))
+                        as_attachment = ext not in SAFE_INLINE_EXTENSIONS and ext not in SANDBOXED_HTML_EXTENSIONS
+                        response = FileResponse(stored.open('rb'), as_attachment=as_attachment)
                     except (FileNotFoundError, OSError):
                         raise Http404
                     response['Cache-Control'] = 'private, no-store'
                     response['X-Content-Type-Options'] = 'nosniff'
+                    if ext in SANDBOXED_HTML_EXTENSIONS:
+                        response['Content-Security-Policy'] = "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data:"
+                    else:
+                        response['Content-Security-Policy'] = "default-src 'none'"
                     return response
     raise Http404

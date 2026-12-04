@@ -1,4 +1,6 @@
 from django.contrib.auth import get_user_model
+from django.contrib.auth.password_validation import validate_password
+from django.core.exceptions import ValidationError as DjangoValidationError
 from rest_framework import serializers
 from django.utils import timezone
 from django.db import transaction
@@ -192,7 +194,8 @@ class UserManagementSerializer(serializers.ModelSerializer):
         return None
 
     def get_assigned_cdc(self, obj):
-        cdc = obj.assigned_cdcs.select_related('barangay').first()
+        cdcs = list(obj.assigned_cdcs.all())
+        cdc = cdcs[0] if cdcs else None
         if not cdc:
             return None
         return {
@@ -200,6 +203,14 @@ class UserManagementSerializer(serializers.ModelSerializer):
             'name': cdc.name,
             'barangay_name': cdc.barangay.name,
         }
+
+    def validate_password(self, value):
+        if value:
+            try:
+                validate_password(value, user=self.instance)
+            except DjangoValidationError as exc:
+                raise serializers.ValidationError(list(exc.messages))
+        return value
 
     def validate(self, attrs):
         role = attrs.get('role', getattr(self.instance, 'role', None))
@@ -239,6 +250,7 @@ class UserManagementSerializer(serializers.ModelSerializer):
 
         return attrs
 
+    @transaction.atomic
     def create(self, validated_data):
         cdc_id = validated_data.pop('cdc_id', None)
         password = validated_data.pop('password', None)
@@ -255,6 +267,7 @@ class UserManagementSerializer(serializers.ModelSerializer):
         self._sync_cdw_assignment(user, cdc_id)
         return user
 
+    @transaction.atomic
     def update(self, instance, validated_data):
         cdc_id = validated_data.pop('cdc_id', None)
         password = validated_data.pop('password', None)

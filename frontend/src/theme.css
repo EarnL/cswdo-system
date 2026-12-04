@@ -1,7 +1,7 @@
 /* Light styles remain in their original stylesheets. All theme overrides are screen-only. */
 @import './theme-utilities.css';
 
-.theme-toggle { display: inline-flex; flex-shrink: 0; align-items: center; justify-content: center; gap: 8px; min-height: 40px; padding: 8px 11px; border: 1px solid #cbd5e1; border-radius: 12px; background: #fff; color: #334155; font-size: 12px; font-weight: 650; cursor: pointer; }
+.theme-toggle { display: inline-flex; flex-shrink: 0; align-items: center; justify-content: center; gap: 8px; min-height: 40px; padding: 8px 11px; border: 1px solid #cbd5e1; border-radius: 12px; background: #fff; color: #334155; font-size: 12px; font-weight: 600; cursor: pointer; }
 .theme-toggle:hover { border-color: #3b82f6; }
 .theme-toggle:focus-visible { outline: 3px solid #60a5fa; outline-offset: 3px; }
 .theme-toggle-track { width: 32px; height: 19px; padding: 3px; border-radius: 20px; background: #94a3b8; }
@@ -14,7 +14,7 @@
   html[data-theme="dark"] { color-scheme: dark; --brand-tint: #1c2a40; --brand-soft: #182338; --brand-border: #34445c; --brand-cream: #302d20; }
   html[data-theme="dark"] body { background: #101827; color: #dce5f1; }
   html[data-theme="dark"] .theme-toggle { background: #1c2a40; color: #dce5f1; border-color: #44556e; }
-  html[data-theme="dark"] :is(.lgu-shell, .lgu-page, .cho-workspace, .login-stage) { background: #101827; }
+  html[data-theme="dark"] :is(.lgu-shell, .lgu-page, .cho-workspace, .login-stage, .lucena-map-bg) { background: #101827; }
   html[data-theme="dark"] :is(.lgu-card, .lgu-card-soft, .lgu-table-wrap, .summary-card, .login-reveal-delay,
     .cdc-hero, .cdc-section, .cdc-panel, .cdc-stat-card, .cdc-detail-page > .grid > section,
     .predictive-plan-card, .predictive-risk-panel, .predictive-table-panel,

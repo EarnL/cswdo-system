@@ -19,7 +19,7 @@ class ManagementEndpointAccessTests(TestCase):
         self.client.force_authenticate(User(username=f'access_{role}', role=role))
 
     def test_anonymous_requests_are_rejected_before_any_computation(self):
-        with patch('core.views.performance_view.compute_performance_score') as list_compute, patch(
+        with patch('core.services.analytics_service.compute_performance_score') as list_compute, patch(
             'core.views.performance_compute_view.compute_performance_score'
         ) as explicit_compute:
             for endpoint in ['barangays', 'performance']:
@@ -46,7 +46,7 @@ class ManagementEndpointAccessTests(TestCase):
     def test_authenticated_non_managers_can_read_without_recomputing(self):
         for role in ['cdw', 'cho', 'planning']:
             self.authenticate(role)
-            with patch('core.views.performance_view.compute_performance_score') as compute:
+            with patch('core.services.analytics_service.compute_performance_score') as compute:
                 self.assertEqual(self.client.get('/api/barangays/').status_code, 200)
                 self.assertEqual(self.client.get('/api/performance/').status_code, 200)
                 compute.assert_not_called()

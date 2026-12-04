@@ -8,6 +8,7 @@ import logging
 import csv
 from datetime import datetime
 import math
+import os
 import re
 from core.daycare_policy import is_daycare_age
 from django.db import transaction
@@ -252,11 +253,17 @@ class DataIntegrationService:
                 elif isinstance(payload, list):
                     records = payload
             
-            # If still no records and file exists, try to parse CSV
+            # If still no records and file exists, try to parse CSV or Excel
             if not records and submission.data_file:
                 try:
                     import pandas as pd
-                    df = pd.read_csv(submission.data_file.path)
+                    file_path = submission.data_file.path
+                    ext = os.path.splitext(file_path)[1].lower()
+                    if ext in ('.xlsx', '.xls'):
+                        df = pd.read_excel(file_path)
+                    else:
+                        df = pd.read_csv(file_path)
+                    df = df.where(pd.notnull(df), None)
                     records = df.to_dict('records')
                 except Exception as e:
                     logger.warning(f"Could not parse population file with pandas: {e}")
@@ -296,11 +303,22 @@ class DataIntegrationService:
         return re.sub(r'\s+', ' ', text).strip()
 
     @staticmethod
-    def _find_barangay_by_name(name: str):
+    def _build_barangay_lookup():
+        lookup = {}
+        for barangay in Barangay.objects.all():
+            normalized = DataIntegrationService._normalize_name(barangay.name)
+            if normalized and normalized not in lookup:
+                lookup[normalized] = barangay
+        return lookup
+
+    @staticmethod
+    def _find_barangay_by_name(name: str, lookup: dict = None):
         normalized_target = DataIntegrationService._normalize_name(name)
         if not normalized_target:
             return None
         normalized_target = DataIntegrationService.BARANGAY_ALIASES.get(normalized_target, normalized_target)
+        if lookup is not None:
+            return lookup.get(normalized_target)
 
         for barangay in Barangay.objects.all():
             if DataIntegrationService._normalize_name(barangay.name) == normalized_target:
@@ -314,6 +332,7 @@ class DataIntegrationService:
         Returns dict: {barangay_name: {age_groups, demographics, ...}}
         """
         barangay_data = {}
+        barangay_lookup = DataIntegrationService._build_barangay_lookup()
         
         for record in records:
             # Extract key fields (handle various naming conventions)
@@ -328,7 +347,7 @@ class DataIntegrationService:
             disability = DataIntegrationService._extract_field(record, 'disability')
             working = DataIntegrationService._extract_field(record, 'working')
             
-            barangay_obj = DataIntegrationService._find_barangay_by_name(raw_barangay)
+            barangay_obj = DataIntegrationService._find_barangay_by_name(raw_barangay, barangay_lookup)
             barangay = barangay_obj.name if barangay_obj else str(raw_barangay or '').strip()
 
             if not barangay or age in [None, '']:
@@ -379,9 +398,12 @@ class DataIntegrationService:
                 pass
             
             # Count gender
-            if gender and gender.lower() in ['m', 'male', 'boy']:
+            gender_text = ''
+            if gender is not None and not (isinstance(gender, float) and math.isnan(gender)):
+                gender_text = str(gender).strip().lower()
+            if gender_text in ['m', 'male', 'boy']:
                 barangay_data[barangay]['gender']['male'] += 1
-            elif gender and gender.lower() in ['f', 'female', 'girl']:
+            elif gender_text in ['f', 'female', 'girl']:
                 barangay_data[barangay]['gender']['female'] += 1
             
             # Count special demographics
@@ -442,10 +464,14 @@ class DataIntegrationService:
     @staticmethod
     def _to_bool(value):
         """Convert various boolean representations to bool."""
+        if value is None:
+            return False
         if isinstance(value, bool):
             return value
+        if isinstance(value, float):
+            return not math.isnan(value) and value != 0.0
         if isinstance(value, str):
-            return value.lower() in ['true', '1', 'yes', 'y', 'on', 'active']
+            return value.strip().lower() in ['true', '1', 'yes', 'y', 'on', 'active']
         if isinstance(value, int):
             return value != 0
         return bool(value)
@@ -479,6 +505,7 @@ class DataIntegrationService:
     def _sync_children_from_population_records(records: list, academic_year: AcademicYear, submission: PopulationDataSubmission) -> int:
         prepared = []
         barangay_ids = set()
+        barangay_lookup = DataIntegrationService._build_barangay_lookup()
         for record in records:
             raw_name = DataIntegrationService._extract_field(record, 'name')
             first_name = DataIntegrationService._extract_field(record, 'first_name') or ''
@@ -503,7 +530,7 @@ class DataIntegrationService:
                 continue
 
             raw_barangay = DataIntegrationService._extract_field(record, 'barangay')
-            barangay = DataIntegrationService._find_barangay_by_name(raw_barangay)
+            barangay = DataIntegrationService._find_barangay_by_name(raw_barangay, barangay_lookup)
             if not barangay:
                 continue
 
@@ -848,7 +875,16 @@ class DataIntegrationService:
             # Build rationale (includes session-based capacity info)
             rationale = DataIntegrationService._build_snp_rationale(barangay, gap_analysis, recommended_enrollment)
             
-            # Create or update recommendation
+            # Create or update recommendation without overwriting approved/implemented statuses
+            existing = SNPPlanningRecommendation.objects.filter(
+                barangay=barangay,
+                academic_year=academic_year,
+            ).first()
+            preserved_status = (
+                existing.status
+                if existing and existing.status in ('approved', 'implemented')
+                else 'recommended'
+            )
             recommendation, created = SNPPlanningRecommendation.objects.update_or_create(
                 barangay=barangay,
                 academic_year=academic_year,
@@ -863,7 +899,7 @@ class DataIntegrationService:
                     'recommended_activity_materials_budget': 0,
                     'estimated_budget_needed': 0,
                     'recommendation_rationale': rationale,
-                    'status': 'recommended',
+                    'status': preserved_status,
                 }
             )
             

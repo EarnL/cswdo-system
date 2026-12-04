@@ -2,6 +2,7 @@ from .cdc_access import AssignedCDCSerializer
 from rest_framework import serializers
 
 from core.models import ChildAssessmentRecord, CurriculumDistribution, CurriculumGuide, CurriculumPlan, StaffSchedule
+from core.utils.upload_validation import validate_safe_upload
 
 
 class CurriculumGuideSerializer(AssignedCDCSerializer):
@@ -13,6 +14,9 @@ class CurriculumGuideSerializer(AssignedCDCSerializer):
         model = CurriculumGuide
         fields = '__all__'
         read_only_fields = ('created_by', 'created_at', 'updated_at')
+
+    def validate_attachment(self, value):
+        return validate_safe_upload(value)
 
     def get_attachment_url(self, obj):
         request = self.context.get('request')
@@ -71,6 +75,9 @@ class CurriculumPlanSerializer(AssignedCDCSerializer):
             'created_at',
             'updated_at',
         )
+
+    def validate_evidence_attachment(self, value):
+        return validate_safe_upload(value)
 
     def get_evidence_attachment_url(self, obj):
         request = self.context.get('request')

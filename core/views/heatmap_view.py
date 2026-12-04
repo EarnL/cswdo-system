@@ -116,6 +116,7 @@ def _snp_candidates_payload(barangay, academic_year):
             current_status='not_enrolled',
         )
         .filter(Q(population_memberships__submission__status='current_basis') | Q(population_source_submission__status='current_basis'))
+        .select_related('population_source_submission')
         .distinct()
         .order_by('name', 'id')
     )
@@ -150,12 +151,15 @@ def heatmap_data(request):
         return Response({'detail': 'This map is available to CSWDO and City Planning staff.'}, status=403)
     academic_year_id = request.query_params.get('academic_year')
     if academic_year_id:
-        academic_year = AcademicYear.objects.filter(id=academic_year_id).first() or AcademicYear.get_current()
+        try:
+            academic_year = AcademicYear.objects.filter(id=int(academic_year_id)).first() or AcademicYear.get_current()
+        except (ValueError, TypeError):
+            academic_year = AcademicYear.get_current()
     else:
         academic_year = AcademicYear.get_current()
 
     shared_rows = {row['barangay']['id']: row for row in shared_map_rows(academic_year)}
-    data = CDC.objects.select_related('barangay').prefetch_related('staff_schedules', 'staff_profiles', 'performance_set').all()
+    data = CDC.objects.select_related('barangay', 'assigned_cdw').prefetch_related('staff_schedules', 'staff_profiles', 'performance_set').all()
     barangay_ids = [cdc.barangay_id for cdc in data if cdc.barangay_id]
     metric_rows = list(_metrics_for_analytics(barangay_ids, academic_year))
     metric_ids = [item.id for item in metric_rows]
@@ -386,7 +390,10 @@ def _public_priority_label(need_score, public_cdc_gap_3_4, has_population_data):
 def public_map_data(request):
     academic_year_id = request.query_params.get('academic_year')
     if academic_year_id:
-        academic_year = AcademicYear.objects.filter(id=academic_year_id).first() or AcademicYear.get_current()
+        try:
+            academic_year = AcademicYear.objects.filter(id=int(academic_year_id)).first() or AcademicYear.get_current()
+        except (ValueError, TypeError):
+            academic_year = AcademicYear.get_current()
     else:
         academic_year = AcademicYear.get_current()
 

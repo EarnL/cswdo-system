@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import api from '../api';
+import { toast } from '../components/ToastProvider';
 import { refreshData } from '../dataCache';
 import AppIcon from '../components/AppIcon';
 import { LoadingSpinner, LoadingState } from '../components/LoadingState';
@@ -202,7 +203,7 @@ function CityPlanningDashboard() {
   const handleDownload = (file) => {
     if (isActionProcessing) return;
     if (!file?.data_file) {
-      alert('No uploaded file is available.');
+      toast.warning('No uploaded file is available.');
       return;
     }
     window.open(file.data_file, '_blank', 'noopener,noreferrer');

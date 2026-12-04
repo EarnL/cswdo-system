@@ -92,12 +92,12 @@ const ForecastRiskTable = ({ rows = [] }) => {
         <table className="min-w-[880px] border-separate border-spacing-0">
           <thead>
             <tr>
-              <th className="bg-slate-950 px-4 py-3 text-left text-xs font-black uppercase tracking-wide text-white">CDC</th>
-              <th className="bg-slate-950 px-4 py-3 text-left text-xs font-black uppercase tracking-wide text-white">Risk</th>
-              <th className="bg-slate-950 px-4 py-3 text-left text-xs font-black uppercase tracking-wide text-white">Projected Load</th>
-              <th className="bg-slate-950 px-4 py-3 text-left text-xs font-black uppercase tracking-wide text-white">Capacity Gap</th>
-              <th className="bg-slate-950 px-4 py-3 text-left text-xs font-black uppercase tracking-wide text-white">Needed Resources</th>
-              <th className="bg-slate-950 px-4 py-3 text-left text-xs font-black uppercase tracking-wide text-white">Demand Forecast</th>
+              <th className="bg-brand-tint px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-brand-navy">CDC</th>
+              <th className="bg-brand-tint px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-brand-navy">Risk</th>
+              <th className="bg-brand-tint px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-brand-navy">Projected Load</th>
+              <th className="bg-brand-tint px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-brand-navy">Capacity Gap</th>
+              <th className="bg-brand-tint px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-brand-navy">Needed Resources</th>
+              <th className="bg-brand-tint px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-brand-navy">Demand Forecast</th>
             </tr>
           </thead>
           <tbody>
@@ -170,37 +170,43 @@ function Dashboard() {
   });
   const [performanceRows, setPerformanceRows] = useState([]);
   const [forecast, setForecast] = useState(null);
+  const [forecastLoading, setForecastLoading] = useState(true);
+  const [forecastError, setForecastError] = useState(false);
+  const [dashboardError, setDashboardError] = useState('');
+  const [reloadKey, setReloadKey] = useState(0);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    const token = localStorage.getItem('access');
-    const headers = token ? { Authorization: `Bearer ${token}` } : {};
     let active = true;
+    setLoading(true);
+    setDashboardError('');
+    setForecastLoading(true);
+    setForecastError(false);
 
-    api.get('/dashboard/', { headers })
+    api.get('/dashboard/')
       .then((summaryRes) => {
         if (!active) return;
-        setSummary({
+        setSummary((current) => ({
+          ...current,
           totalCdcs: summaryRes.data.total_cdcs || 0,
           totalChildren: summaryRes.data.total_enrollment || 0,
           totalBarangays: summaryRes.data.total_barangays || 0,
-          avgPerformance: 0,
           pendingReports: summaryRes.data.pending_reports_count || 0,
           activeDrafts: summaryRes.data.active_drafts_count || 0,
           unreadNotifications: summaryRes.data.unread_notifications_count || 0,
           reminders: summaryRes.data.reminders || [],
           recentActivity: summaryRes.data.recent_activity || [],
-        });
+        }));
       })
-      .catch((err) => {
-        if (active) console.log(err);
+      .catch(() => {
+        if (active) setDashboardError('Unable to load dashboard summary. Please check your connection and try again.');
       })
       .finally(() => {
         if (active) setLoading(false);
       });
 
     // Optional panels load independently so none can delay the main summary.
-    api.get('/performance/', { headers })
+    api.get('/performance/')
       .then((response) => {
         if (!active) return;
         const rows = response.data || [];
@@ -210,20 +216,23 @@ function Dashboard() {
         setPerformanceRows(rows);
         setSummary((current) => ({ ...current, avgPerformance: averageScore }));
       })
-      .catch((err) => {
-        if (active) console.log(err);
+      .catch(() => {
+        // Keep performance panel non-blocking when unavailable.
       });
 
-    api.get('/predictive-analytics/', { headers })
+    api.get('/predictive-analytics/')
       .then((response) => {
         if (active) setForecast(response.data || null);
       })
-      .catch((err) => {
-        if (active) console.log(err);
+      .catch(() => {
+        if (active) setForecastError(true);
+      })
+      .finally(() => {
+        if (active) setForecastLoading(false);
       });
 
     return () => { active = false; };
-  }, []);
+  }, [reloadKey]);
 
   const performanceTone = getPerformanceTone(summary.avgPerformance);
   const forecastSummary = forecast?.summary || {};
@@ -244,7 +253,15 @@ function Dashboard() {
 
   return (
     <div className="space-y-4">
-      <section className="overflow-hidden rounded-2xl border border-slate-200 bg-slate-950 text-white shadow-[0_18px_50px_-38px_rgba(15,23,42,0.75)]">
+      {dashboardError ? (
+        <div className="lgu-alert-error flex flex-wrap items-center justify-between gap-3" role="alert">
+          <span>{dashboardError}</span>
+          <button type="button" onClick={() => setReloadKey((k) => k + 1)} className="lgu-button-secondary py-1.5 text-xs">
+            Retry
+          </button>
+        </div>
+      ) : null}
+      <section className="overflow-hidden rounded-2xl border border-slate-200 bg-brand-navy text-white shadow-[0_18px_50px_-38px_rgba(15,23,42,0.75)]">
         <div className="grid gap-0 xl:grid-cols-[1.15fr_0.85fr]">
           <div className="p-4 sm:p-5">
             <p className="text-xs font-black uppercase tracking-wide text-cyan-200">Main Dashboard</p>
@@ -346,38 +363,45 @@ function Dashboard() {
         <div className="mt-4 grid gap-3 md:grid-cols-2 xl:grid-cols-4">
           <InsightCard
             label="High Risk CDCs"
-            value={!forecast ? 'Loading…' : formatNumber(forecastSummary.high_risk_cdcs)}
-            hint={!forecast ? 'Forecast is loading in the background.' : `${formatNumber(forecastSummary.medium_risk_cdcs)} medium-risk centers also need monitoring.`}
+            value={forecastLoading ? 'Loading…' : forecastError || !forecast ? 'Unavailable' : formatNumber(forecastSummary.high_risk_cdcs)}
+            hint={forecastLoading ? 'Forecast is loading in the background.' : forecastError || !forecast ? 'Could not load forecast data.' : `${formatNumber(forecastSummary.medium_risk_cdcs)} medium-risk centers also need monitoring.`}
             icon={<AppIcon name="shield" className="h-5 w-5" />}
             tone={forecastSummary.high_risk_cdcs ? 'rose' : 'green'}
           />
           <InsightCard
             label="Recommended New Slots"
-            value={!forecast ? 'Loading…' : formatNumber(forecastSummary.recommended_new_slots)}
+            value={forecastLoading ? 'Loading…' : forecastError || !forecast ? 'Unavailable' : formatNumber(forecastSummary.recommended_new_slots)}
             hint="Forecasted additional capacity needed."
             icon={<AppIcon name="children" className="h-5 w-5" />}
             tone="blue"
           />
           <InsightCard
             label="Additional Staff"
-            value={!forecast ? 'Loading…' : formatNumber(resourcePlanning.recommended_additional_staff)}
-            hint={!forecast ? 'Forecast is loading in the background.' : `${formatNumber(resourcePlanning.recommended_additional_sessions)} sessions may also be needed.`}
+            value={forecastLoading ? 'Loading…' : forecastError || !forecast ? 'Unavailable' : formatNumber(resourcePlanning.recommended_additional_staff)}
+            hint={forecastLoading ? 'Forecast is loading in the background.' : forecastError || !forecast ? 'Could not load staffing projection.' : `${formatNumber(resourcePlanning.recommended_additional_sessions)} sessions may also be needed.`}
             icon={<AppIcon name="users" className="h-5 w-5" />}
             tone="amber"
           />
           <InsightCard
             label="CDC Demand"
-            value={!forecast ? 'Loading…' : formatNumber(demandPlanning.estimated_cdcs_required || forecastSummary.estimated_cdcs_required_total)}
-            hint={!forecast ? 'Forecast is loading in the background.' : `${formatNumber(demandPlanning.predicted_not_enrolled || forecastSummary.predicted_not_enrolled_total)} children may need additional enrollment support.`}
+            value={forecastLoading ? 'Loading…' : forecastError || !forecast ? 'Unavailable' : formatNumber(demandPlanning.estimated_cdcs_required || forecastSummary.estimated_cdcs_required_total)}
+            hint={forecastLoading ? 'Forecast is loading in the background.' : forecastError || !forecast ? 'Could not load demand projection.' : `${formatNumber(demandPlanning.predicted_not_enrolled || forecastSummary.predicted_not_enrolled_total)} children may need additional enrollment support.`}
             icon={<AppIcon name="building" className="h-5 w-5" />}
             tone="slate"
           />
         </div>
 
         <div className="mt-4">
-          {forecast ? <ForecastRiskTable rows={topForecastRows} /> : (
+          {forecast ? <ForecastRiskTable rows={topForecastRows} /> : forecastLoading ? (
             <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm text-slate-500">
               Loading forecast details…
+            </div>
+          ) : (
+            <div className="lgu-alert-warning flex flex-wrap items-center justify-between gap-3">
+              <span>Forecast details could not be loaded right now.</span>
+              <button type="button" onClick={() => setReloadKey((k) => k + 1)} className="lgu-button-secondary py-1.5 text-xs">
+                Retry forecast
+              </button>
             </div>
           )}
         </div>

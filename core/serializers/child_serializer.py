@@ -277,4 +277,4 @@ class ChildSerializer(serializers.ModelSerializer):
     class Meta:
         model = Child
         fields = '__all__'
-        read_only_fields = ['student_id', 'bmi', 'created_at', 'updated_at', 'computed_age']
+        read_only_fields = ['student_id', 'bmi', 'created_at', 'updated_at', 'computed_age', 'population_source_submission']

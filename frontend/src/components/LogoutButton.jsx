@@ -1,16 +1,19 @@
-import React from 'react';
+import React, { useState } from 'react';
 import api from '../api';
+import { clearStoredSession } from '../utils/authSession';
 
 function LogoutButton({ className = '' }) {
+  const [signingOut, setSigningOut] = useState(false);
+
   const handleLogout = async () => {
+    if (signingOut) return;
+    setSigningOut(true);
     try {
       await api.post('/media-session/logout/', {}, { timeout: 5000 });
     } catch (error) {
       // Local sign-out still completes if the server is unavailable.
     }
-    localStorage.removeItem('access');
-    localStorage.removeItem('refresh');
-    localStorage.removeItem('role');
+    clearStoredSession({ notify: true });
     window.location.href = '/';
   };
 
@@ -18,9 +21,10 @@ function LogoutButton({ className = '' }) {
     <button
       type="button"
       onClick={handleLogout}
+      disabled={signingOut}
       className={className || 'lgu-button-danger'}
     >
-      Logout
+      {signingOut ? 'Signing out…' : 'Logout'}
     </button>
   );
 }

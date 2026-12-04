@@ -137,14 +137,34 @@ class NotificationService:
             if changed:
                 notification.save()
 
-        Notification.objects.filter(user=user, is_active=True).exclude(source_key__in=active_keys).exclude(source_key__startswith='accreditation_request_').exclude(source_key__startswith='population_request_').exclude(source_key__startswith='population_basis_').update(is_active=False)
+        Notification.objects.filter(user=user, is_active=True).exclude(
+            source_key__in=active_keys
+        ).exclude(
+            source_key__startswith='accreditation_request_'
+        ).exclude(
+            source_key__startswith='population_request_'
+        ).exclude(
+            source_key__startswith='population_basis_'
+        ).exclude(
+            source_key__startswith='report_'
+        ).exclude(
+            source_key__startswith='curriculum_distribution_'
+        ).update(is_active=False)
+        return active_keys
 
     @classmethod
-    def visible_notifications(cls, user):
+    def visible_notifications(cls, user, generated_keys=None):
         queryset = Notification.objects.filter(user=user)
         if user.role != 'cdw':
             return queryset
-        scope = Q(source_key__in=[item['source_key'] for item in cls._build_generated_notifications(user)])
+        keys = generated_keys if generated_keys is not None else [
+            item['source_key'] for item in cls._build_generated_notifications(user)
+        ]
+        scope = (
+            Q(source_key__in=keys)
+            | Q(source_key__startswith='report_')
+            | Q(source_key__startswith='curriculum_distribution_')
+        )
         for cdc_id in CDC.objects.filter(assigned_cdw=user).values_list('pk', flat=True):
             scope |= Q(source_key__startswith=f'population_basis_{cdc_id}_')
         for request_id in AccreditationRequest.objects.filter(cdc__assigned_cdw=user).values_list('pk', flat=True):
@@ -153,8 +173,8 @@ class NotificationService:
 
     @classmethod
     def get_notification_summary(cls, user) -> Dict[str, Any]:
-        cls.sync_user_notifications(user)
-        queryset = cls.visible_notifications(user).filter(is_active=True).order_by('is_read', '-created_at')
+        active_keys = cls.sync_user_notifications(user)
+        queryset = cls.visible_notifications(user, generated_keys=active_keys).filter(is_active=True).order_by('is_read', '-created_at')
         return {
             'total': queryset.count(),
             'unread_count': queryset.filter(is_read=False).count(),
@@ -165,8 +185,8 @@ class NotificationService:
 
     @classmethod
     def get_notification_list(cls, user, status_filter: str = 'all', category: str = ''):
-        cls.sync_user_notifications(user)
-        queryset = cls.visible_notifications(user).order_by('is_read', '-created_at')
+        active_keys = cls.sync_user_notifications(user)
+        queryset = cls.visible_notifications(user, generated_keys=active_keys).order_by('is_read', '-created_at')
 
         if status_filter == 'unread':
             queryset = queryset.filter(is_read=False, is_active=True)
@@ -456,8 +476,9 @@ class NotificationService:
                 '/cdw/accreditation',
             ))
 
-        if FeedingProgram.objects.filter(cdc_id__in=assigned_ids).exists():
-            feeding_summary = FeedingProgramService().get_monitoring_summary()
+        own_feeding_programs = FeedingProgram.objects.filter(cdc_id__in=assigned_ids)
+        if own_feeding_programs.exists():
+            feeding_summary = FeedingProgramService().get_monitoring_summary(programs=own_feeding_programs)
             own_watchlist = [item for item in feeding_summary['watchlist'] if item['cdc_name'] in assigned_names]
             if own_watchlist:
                 notifications.append(cls._build_notification(
