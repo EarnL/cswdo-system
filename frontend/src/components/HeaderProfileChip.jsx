@@ -51,6 +51,31 @@ const buildDisplayName = (profile, fallbackTitle) => {
   return fullName || profile?.username || fallbackTitle;
 };
 
+const buildRoleSubtitle = (profile, fallbackSubtitle) => {
+  const storedRole = typeof window !== 'undefined' ? window.localStorage.getItem('role') : '';
+  const role = String(profile?.role || storedRole || '').trim().toLowerCase();
+  if (role === 'admin') {
+    return 'CSWDO Admin';
+  }
+  if (role === 'staff') {
+    return 'CSWDO Staff';
+  }
+  if (role === 'cho') {
+    return 'CHO';
+  }
+  if (role === 'planning' || role === 'city_planning') {
+    return 'City Planning';
+  }
+  if (role === 'cdw') {
+    const storedBarangay = typeof window !== 'undefined' ? window.localStorage.getItem('selected_barangay_name') : '';
+    const barangay = String(
+      profile?.assigned_barangay || profile?.assigned_cdc?.barangay_name || storedBarangay || ''
+    ).trim();
+    return barangay ? `CDW (${barangay})` : 'CDW';
+  }
+  return fallbackSubtitle;
+};
+
 function HeaderProfileChip({ href, fallbackTitle, fallbackSubtitle }) {
   const [profile, setProfile] = useState(() => readStoredProfile());
 
@@ -88,23 +113,18 @@ function HeaderProfileChip({ href, fallbackTitle, fallbackSubtitle }) {
 
     loadProfile();
     window.addEventListener('profile-updated', handleProfileUpdated);
+    window.addEventListener('cswdo-account-change', loadProfile);
 
     return () => {
       isMounted = false;
       window.removeEventListener('profile-updated', handleProfileUpdated);
+      window.removeEventListener('cswdo-account-change', loadProfile);
     };
   }, []);
 
   const displayName = useMemo(() => buildDisplayName(profile, fallbackTitle), [profile, fallbackTitle]);
   const initials = useMemo(() => buildInitials(profile, fallbackTitle), [profile, fallbackTitle]);
-  const subtitle = useMemo(() => {
-    const position = String(profile?.position || '').trim();
-    const department = String(profile?.department || '').trim();
-    if (position && department) {
-      return `${position} - ${department}`;
-    }
-    return position || department || fallbackSubtitle;
-  }, [fallbackSubtitle, profile]);
+  const subtitle = useMemo(() => buildRoleSubtitle(profile, fallbackSubtitle), [fallbackSubtitle, profile]);
 
   return (
     <Link

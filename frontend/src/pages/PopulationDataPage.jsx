@@ -13,7 +13,6 @@ import {
 } from 'chart.js';
 import api from '../api';
 import PopulationAdoptionStatus from '../components/PopulationAdoptionStatus';
-import ChildTransfers from '../components/ChildTransfers';
 import ChartInsightModal from '../components/ChartInsightModal';
 import { LoadingSpinner, LoadingState } from '../components/LoadingState';
 import { getExtremes, simpleFinding, sliceInsight } from '../utils/chartInsights';
@@ -555,7 +554,6 @@ function PopulationDataPage() {
   return (
     <div className="mx-auto max-w-7xl space-y-6">
       <PopulationAdoptionStatus key={receivedData.map(item => `${item.id}-${item.status}`).join(',')} />
-      {['admin', 'staff'].includes(userRole) && <ChildTransfers />}
       <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
         <div className="grid gap-5 lg:grid-cols-[1fr_320px] lg:items-end">
           <div>

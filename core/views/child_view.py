@@ -177,8 +177,8 @@ class ChildViewSet(viewsets.ModelViewSet):
     @action(detail=False, methods=['get', 'post'], url_path='transfers')
     @transaction.atomic
     def transfers(self, request):
-        if request.user.role not in ('cdw', 'admin', 'staff'):
-            raise PermissionDenied('You cannot manage transfers.')
+        if request.user.role != 'cdw':
+            raise PermissionDenied('Only Child Development Workers can manage child transfers.')
         if request.method == 'POST':
             class TransferInput(serializers.Serializer):
                 child_id = serializers.IntegerField(min_value=1)
@@ -205,21 +205,22 @@ class ChildViewSet(viewsets.ModelViewSet):
                 from_cdc=child.cdc, to_cdc=target, requested_by=request.user)
             return Response({'id': transfer.pk, 'status': 'pending'}, status=201)
         queryset = ChildTransfer.objects.select_related('child', 'from_cdc', 'to_cdc', 'academic_year').order_by('-requested_at')
-        if request.user.role == 'cdw':
-            queryset = queryset.filter(Q(from_cdc__assigned_cdw=request.user) | Q(to_cdc__assigned_cdw=request.user))
+        queryset = queryset.filter(Q(from_cdc__assigned_cdw=request.user) | Q(to_cdc__assigned_cdw=request.user))
         return Response([{'id': row.pk, 'child_name': row.child.name, 'from_cdc': row.from_cdc.name,
             'to_cdc': row.to_cdc.name, 'academic_year': row.academic_year.name, 'status': row.status,
-            'can_review': row.status == 'pending' and (request.user.role in ('admin', 'staff') or row.from_cdc.assigned_cdw_id == request.user.pk),
+            'can_review': row.status == 'pending' and row.from_cdc.assigned_cdw_id == request.user.pk,
             'requested_at': row.requested_at, 'reviewed_at': row.reviewed_at} for row in queryset[:100]])
 
     @action(detail=False, methods=['post'], url_path=r'transfers/(?P<transfer_id>\d+)/review')
     @transaction.atomic
     def review_transfer(self, request, transfer_id=None):
+        if request.user.role != 'cdw':
+            raise PermissionDenied('Only Child Development Workers can review child transfers.')
         row = ChildTransfer.objects.filter(pk=transfer_id).select_related('child', 'from_cdc', 'to_cdc').first()
         if not row:
             raise ValidationError('Transfer request not found.')
-        if request.user.role not in ('admin', 'staff') and not (request.user.role == 'cdw' and row.from_cdc.assigned_cdw_id == request.user.pk):
-            raise PermissionDenied('Only the current center or CSWDO can review this transfer.')
+        if row.from_cdc.assigned_cdw_id != request.user.pk:
+            raise PermissionDenied('Only the current center CDW can review this transfer.')
         decision = request.data.get('decision')
         if decision not in ('approved', 'declined'):
             raise ValidationError('Choose approve or decline.')

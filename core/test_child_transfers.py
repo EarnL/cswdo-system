@@ -129,14 +129,22 @@ class SharedEnrollmentTests(TestCase):
         response = self.client.post('/api/children/enroll/', {**self.payload, 'cdc': self.second.pk, 'child_id': duplicate.pk}, format='json')
         self.assertEqual(response.status_code, 409)
 
-    def test_cswdoadmin_can_review_and_invalid_target_cannot_receive(self):
+    def test_cswdo_admin_and_staff_cannot_access_transfers_and_invalid_target_cannot_receive(self):
         self.enroll_first()
         response = self.client.post('/api/children/transfers/', {'child_id': self.child.pk, 'cdc': self.second.pk}, format='json')
-        admin = User.objects.create_user(username='transfer_admin', role='admin')
-        self.client.force_authenticate(admin)
+        self.assertEqual(response.status_code, 201, response.data)
+        url = f"/api/children/transfers/{response.data['id']}/review/"
+
+        for role in ('admin', 'staff'):
+            cswdo_user = User.objects.create_user(username=f'transfer_{role}', role=role)
+            self.client.force_authenticate(cswdo_user)
+            self.assertEqual(self.client.get('/api/children/transfers/').status_code, 403)
+            self.assertEqual(self.client.post('/api/children/transfers/', {'child_id': self.child.pk, 'cdc': self.second.pk}, format='json').status_code, 403)
+            self.assertEqual(self.client.post(url, {'decision': 'approved'}, format='json').status_code, 403)
+
+        self.client.force_authenticate(self.user)
         self.second.is_accredited = False
         self.second.save()
-        url = f"/api/children/transfers/{response.data['id']}/review/"
         self.assertEqual(self.client.post(url, {'decision': 'approved'}, format='json').status_code, 400)
         self.second.is_accredited = True
         self.second.save()

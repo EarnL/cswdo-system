@@ -18,6 +18,7 @@ class BarangaySerializer(serializers.ModelSerializer):
 
 class UserProfileSerializer(serializers.ModelSerializer):
     profile_picture_url = serializers.SerializerMethodField()
+    assigned_barangay = serializers.SerializerMethodField()
     
     class Meta:
         model = User
@@ -25,9 +26,10 @@ class UserProfileSerializer(serializers.ModelSerializer):
             'id', 'username', 'first_name', 'last_name', 'email', 'role',
             'profile_picture', 'profile_picture_url', 'bio', 'phone_number', 
             'date_of_birth', 'address', 'emergency_contact_name', 
-            'emergency_contact_number', 'department', 'position', 'employee_id'
+            'emergency_contact_number', 'department', 'position', 'employee_id',
+            'assigned_barangay'
         )
-        read_only_fields = ('id', 'username', 'role')
+        read_only_fields = ('id', 'username', 'role', 'assigned_barangay')
 
     def validate_phone_number(self, value):
         value = (value or '').strip()
@@ -92,6 +94,12 @@ class UserProfileSerializer(serializers.ModelSerializer):
             if request:
                 return request.build_absolute_uri(obj.profile_picture.url)
         return None
+
+    def get_assigned_barangay(self, obj):
+        if obj.role != 'cdw':
+            return None
+        cdc = obj.assigned_cdcs.select_related('barangay').first()
+        return cdc.barangay.name if cdc and cdc.barangay else None
 
 
 class RegisterSerializer(serializers.ModelSerializer):

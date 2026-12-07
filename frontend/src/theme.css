@@ -1,14 +1,10 @@
 /* Light styles remain in their original stylesheets. All theme overrides are screen-only. */
 @import './theme-utilities.css';
 
-.theme-toggle { display: inline-flex; flex-shrink: 0; align-items: center; justify-content: center; gap: 8px; min-height: 40px; padding: 8px 11px; border: 1px solid #cbd5e1; border-radius: 12px; background: #fff; color: #334155; font-size: 12px; font-weight: 600; cursor: pointer; }
-.theme-toggle:hover { border-color: #3b82f6; }
+.theme-toggle { display: inline-flex; flex-shrink: 0; align-items: center; justify-content: center; width: 40px; height: 40px; padding: 0; border: 1px solid #cbd5e1; border-radius: 12px; background: #fff; color: #334155; cursor: pointer; }
+.theme-toggle:hover { border-color: #3b82f6; color: #0f4b94; }
 .theme-toggle:focus-visible { outline: 3px solid #60a5fa; outline-offset: 3px; }
-.theme-toggle-track { width: 32px; height: 19px; padding: 3px; border-radius: 20px; background: #94a3b8; }
-.theme-toggle-track > span { display: block; width: 13px; height: 13px; border-radius: 50%; background: #fff; transition: transform 180ms ease; }
-.theme-toggle[aria-checked="true"] .theme-toggle-track { background: #3b82f6; }
-.theme-toggle[aria-checked="true"] .theme-toggle-track > span { transform: translateX(13px); }
-@media (max-width: 767px) { .theme-toggle-label { display: none; } .theme-toggle { gap: 6px; padding: 8px; } .app-header-enter > div { gap: 8px; } .app-header-enter > div > div:last-child { gap: 8px; } }
+@media (max-width: 767px) { .app-header-enter > div { gap: 8px; } .app-header-enter > div > div:last-child { gap: 8px; } }
 
 @media screen {
   html[data-theme="dark"] { color-scheme: dark; --brand-tint: #1c2a40; --brand-soft: #182338; --brand-border: #34445c; --brand-cream: #302d20; }
@@ -78,5 +74,4 @@
 @media screen and (prefers-reduced-motion: no-preference) {
   body, .lgu-shell, .lgu-card, .app-header-enter, .theme-toggle { transition: background-color 180ms ease, color 180ms ease, border-color 180ms ease; }
 }
-@media (prefers-reduced-motion: reduce) { .theme-toggle-track > span { transition: none; } }
 @media print { .theme-toggle { display: none !important; } }

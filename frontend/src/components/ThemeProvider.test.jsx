@@ -13,6 +13,7 @@ test('defaults to the original light theme and persists an accessible toggle acr
   const view = mount();
   const toggle = screen.getByRole('switch', { name: 'Dark mode' });
   expect(toggle).toHaveAttribute('aria-checked', 'false');
+  expect(toggle.textContent.trim()).toBe('');
   fireEvent.click(toggle);
   expect(document.documentElement).toHaveAttribute('data-theme', 'dark');
   expect(localStorage.getItem('cswdo:theme:guest')).toBe('dark');

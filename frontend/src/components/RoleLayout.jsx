@@ -196,7 +196,12 @@ function RoleLayout({ role, children }) {
                     <HeaderProfileChip
                       href={profileHref}
                       fallbackTitle={info.title}
-                      fallbackSubtitle="Active"
+                      fallbackSubtitle={{
+                        cdw: 'CDW',
+                        staff: 'CSWDO Staff',
+                        cho: 'CHO',
+                        planning: 'City Planning',
+                      }[role] || info.title}
                     />
                   </div>
                   <LogoutButton className="lgu-button-danger" />

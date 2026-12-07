@@ -99,7 +99,7 @@ function AdminLayout() {
                 <HeaderProfileChip
                   href="/admin/profile"
                   fallbackTitle="Admin"
-                  fallbackSubtitle="Lucena City"
+                  fallbackSubtitle="CSWDO Admin"
                 />
               </div>
               <LogoutButton className="lgu-button-danger" />
