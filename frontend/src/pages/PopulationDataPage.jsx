@@ -12,7 +12,6 @@ import {
   Tooltip,
 } from 'chart.js';
 import api from '../api';
-import PopulationAdoptionStatus from '../components/PopulationAdoptionStatus';
 import ChartInsightModal from '../components/ChartInsightModal';
 import { LoadingSpinner, LoadingState } from '../components/LoadingState';
 import { getExtremes, simpleFinding, sliceInsight } from '../utils/chartInsights';
@@ -800,9 +799,6 @@ function PopulationDataPage() {
               )}
             </div>
           </section>
-
-          {/* Compact Collapsible CDC Adoption Tracker */}
-          <PopulationAdoptionStatus key={receivedData.map((item) => `${item.id}-${item.status}`).join(',')} />
 
           {/* Clean Submission History */}
           <section className="lgu-card rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
