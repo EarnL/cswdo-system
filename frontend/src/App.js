@@ -36,6 +36,7 @@ const CDCProfileForm = lazy(() => import('./pages/CDCProfileForm'));
 const CDWReportsCenter = lazy(() => import('./pages/CDWReportsCenter'));
 const QuarterlyReportFormPage = lazy(() => import('./pages/QuarterlyReportFormPage'));
 const RegularProgramsPage = lazy(() => import('./pages/RegularProgramsPage'));
+const RegularProgramDetailPage = lazy(() => import('./pages/RegularProgramDetailPage'));
 const SpecialNeedsAssessmentPage = lazy(() => import('./pages/SpecialNeedsAssessmentPage'));
 const SpecialNeedsSummaryPage = lazy(() => import('./pages/SpecialNeedsSummaryPage'));
 const CDCCurriculumPage = lazy(() => import('./pages/CDCCurriculumPage'));
@@ -146,6 +147,7 @@ function App() {
                   <Route path="programs/:programId/:recordId" element={<AdminProgramRecordDetailPage />} />
                   <Route path="regular-programs" element={<RegularProgramsPage />} />
                   <Route path="regular-programs/:programSection" element={<RegularProgramsPage />} />
+                  <Route path="regular-programs/:programSection/:recordId" element={<RegularProgramDetailPage />} />
                   <Route path="curriculum-assessment" element={<CDCCurriculumPage />} />
                   <Route path="cdc-registration" element={<CDCRegistrationForm />} />
                   <Route path="snp" element={<SNPPage />} />
@@ -176,6 +178,7 @@ function App() {
                   <Route path="accreditation-requirements/:cdcId?/:section?" element={<AccreditationRequirementsPage />} />
                   <Route path="regular-programs" element={<GrantToOperateGate><RegularProgramsPage /></GrantToOperateGate>} />
                   <Route path="regular-programs/:programSection" element={<GrantToOperateGate><RegularProgramsPage /></GrantToOperateGate>} />
+                  <Route path="regular-programs/:programSection/:recordId" element={<GrantToOperateGate><RegularProgramDetailPage /></GrantToOperateGate>} />
                   <Route path="curriculum-assessment" element={<GrantToOperateGate><CDCCurriculumPage /></GrantToOperateGate>} />
                   <Route path="special-needs" element={<GrantToOperateGate><SpecialNeedsAssessmentPage key="records" /></GrantToOperateGate>} />
                   <Route path="special-needs/new" element={<GrantToOperateGate><SpecialNeedsAssessmentPage key="new" /></GrantToOperateGate>} />
@@ -247,6 +250,7 @@ function App() {
                   <Route path="population-map" element={<PopulationMapPage />} />
                   <Route path="regular-programs" element={<RegularProgramsPage />} />
                   <Route path="regular-programs/:programSection" element={<RegularProgramsPage />} />
+                  <Route path="regular-programs/:programSection/:recordId" element={<RegularProgramDetailPage />} />
                   <Route path="curriculum-assessment" element={<CDCCurriculumPage />} />
                   <Route path="national-benchmark" element={<NationalBenchmarkPage />} />
                   <Route path="accreditation" element={<AccreditationPage />} />

@@ -19,11 +19,7 @@ class FeedingProgramViewSet(viewsets.ModelViewSet):
     permission_classes = [IsAuthenticated]
 
     def _can_manage_program(self, user, cdc):
-        if user.role in ['admin', 'staff', 'cho']:
-            return True
-        if user.role == 'cdw' and cdc.assigned_cdw_id == user.id:
-            return True
-        return False
+        return user.role == 'cdw' and cdc.assigned_cdw_id == user.id
 
     def get_queryset(self):
         queryset = self.queryset.order_by('-created_at')
@@ -97,8 +93,8 @@ class FeedingProgramViewSet(viewsets.ModelViewSet):
 
     def destroy(self, request, *args, **kwargs):
         instance = self.get_object()
-        if request.user.role not in ['admin', 'staff']:
-            return Response({'error': 'Only administrators or staff can delete feeding programs.'}, status=status.HTTP_403_FORBIDDEN)
+        if not self._can_manage_program(request.user, instance.cdc):
+            return Response({'error': 'Only the assigned Child Development Worker can delete this feeding program.'}, status=status.HTTP_403_FORBIDDEN)
         return super().destroy(request, *args, **kwargs)
 
     @action(detail=True, methods=['post'])

@@ -70,6 +70,15 @@ class ChildHealthRecordViewSet(HealthSafetyBaseViewSet):
     queryset = ChildHealthRecord.objects.select_related('cdc', 'cdc__barangay', 'child', 'recorded_by', 'verified_by').all()
     serializer_class = ChildHealthRecordSerializer
 
+    def _can_manage(self, user):
+        return user.role == 'cdw'
+
+    def destroy(self, request, *args, **kwargs):
+        instance = self.get_object()
+        if request.user.role != 'cdw' or instance.cdc.assigned_cdw_id != request.user.id:
+            return Response({'error': 'Only the assigned Child Development Worker can delete health checkup records.'}, status=status.HTTP_403_FORBIDDEN)
+        return super(HealthSafetyBaseViewSet, self).destroy(request, *args, **kwargs)
+
     def perform_create(self, serializer):
         serializer.save(recorded_by=self.request.user)
 

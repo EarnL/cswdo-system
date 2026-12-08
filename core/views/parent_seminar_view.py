@@ -12,12 +12,8 @@ class ParentSeminarViewSet(viewsets.ModelViewSet):
     serializer_class = ParentSeminarSerializer
     permission_classes = [OperationalRecordPermission]
 
-    def _can_access_cdc(self, user, cdc):
-        if user.role in ['admin', 'staff', 'cho']:
-            return True
-        if user.role == 'cdw' and cdc.assigned_cdw_id == user.id:
-            return True
-        return False
+    def _can_manage_program(self, user, cdc):
+        return user.role == 'cdw' and cdc.assigned_cdw_id == user.id
 
     def get_queryset(self):
         queryset = self.queryset.order_by('-date_conducted', '-created_at')
@@ -37,8 +33,8 @@ class ParentSeminarViewSet(viewsets.ModelViewSet):
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         cdc = serializer.validated_data['cdc']
-        if not self._can_access_cdc(request.user, cdc):
-            return Response({'error': 'You are not allowed to create parent seminar records for this CDC.'}, status=status.HTTP_403_FORBIDDEN)
+        if not self._can_manage_program(request.user, cdc):
+            return Response({'error': 'Only the assigned Child Development Worker can create parent seminar records.'}, status=status.HTTP_403_FORBIDDEN)
         self.perform_create(serializer)
         headers = self.get_success_headers(serializer.data)
         return Response(self.get_serializer(serializer.instance).data, status=status.HTTP_201_CREATED, headers=headers)
@@ -48,18 +44,18 @@ class ParentSeminarViewSet(viewsets.ModelViewSet):
 
     def update(self, request, *args, **kwargs):
         instance = self.get_object()
-        if not self._can_access_cdc(request.user, instance.cdc):
-            return Response({'error': 'You are not allowed to update this parent seminar record.'}, status=status.HTTP_403_FORBIDDEN)
+        if not self._can_manage_program(request.user, instance.cdc):
+            return Response({'error': 'Only the assigned Child Development Worker can update parent seminar records.'}, status=status.HTTP_403_FORBIDDEN)
         return super().update(request, *args, **kwargs)
 
     def partial_update(self, request, *args, **kwargs):
         instance = self.get_object()
-        if not self._can_access_cdc(request.user, instance.cdc):
-            return Response({'error': 'You are not allowed to update this parent seminar record.'}, status=status.HTTP_403_FORBIDDEN)
+        if not self._can_manage_program(request.user, instance.cdc):
+            return Response({'error': 'Only the assigned Child Development Worker can update parent seminar records.'}, status=status.HTTP_403_FORBIDDEN)
         return super().partial_update(request, *args, **kwargs)
 
     def destroy(self, request, *args, **kwargs):
         instance = self.get_object()
-        if request.user.role not in ['admin', 'staff'] or not self._can_access_cdc(request.user, instance.cdc):
-            return Response({'error': 'Only administrators or staff can delete parent seminar records.'}, status=status.HTTP_403_FORBIDDEN)
+        if not self._can_manage_program(request.user, instance.cdc):
+            return Response({'error': 'Only the assigned Child Development Worker can delete parent seminar records.'}, status=status.HTTP_403_FORBIDDEN)
         return super().destroy(request, *args, **kwargs)
