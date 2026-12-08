@@ -1,15 +1,16 @@
 import React, { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import api from '../api';
 import ThemeToggle from '../components/ThemeProvider';
 import { LoadingSpinner } from '../components/LoadingState';
-import { clearStoredSession } from '../utils/authSession';
+import { clearStoredSession, markSessionPersistence } from '../utils/authSession';
 
 function Login() {
   const navigate = useNavigate();
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [remember, setRemember] = useState(false);
+  const [showForgotModal, setShowForgotModal] = useState(false);
   const [error, setError] = useState('');
   const [loginStatus, setLoginStatus] = useState('');
 
@@ -40,6 +41,7 @@ function Login() {
       localStorage.setItem('refresh', res.data.refresh);
       localStorage.setItem('role', res.data.role);
       localStorage.setItem('username', res.data.username || username);
+      markSessionPersistence(remember);
 
       if (res.data.role === 'cdw' && res.data.selected_barangay) {
         localStorage.setItem('selected_barangay_id', res.data.selected_barangay.id);
@@ -164,7 +166,7 @@ function Login() {
               </label>
 
               <div className="flex flex-wrap items-center justify-between gap-3 text-sm text-slate-500">
-                <label className="inline-flex items-center gap-2">
+                <label className="inline-flex cursor-pointer items-center gap-2" title="Stay signed in after closing the browser">
                   <input
                     type="checkbox"
                     checked={remember}
@@ -174,7 +176,13 @@ function Login() {
                   />
                   Remember this device
                 </label>
-                <Link to="/" className="font-bold text-[#0f4b94] transition hover:text-[#0b3b73]">Forgot password?</Link>
+                <button
+                  type="button"
+                  onClick={() => setShowForgotModal(true)}
+                  className="font-bold text-[#0f4b94] transition hover:text-[#0b3b73] hover:underline"
+                >
+                  Forgot password?
+                </button>
               </div>
 
               <button type="submit" disabled={isLoggingIn} className="login-primary-button w-full disabled:cursor-not-allowed disabled:opacity-70">
@@ -195,6 +203,56 @@ function Login() {
           </div>
         </section>
       </main>
+      {showForgotModal && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/55 p-4 backdrop-blur-xs"
+          onClick={(event) => { if (event.target === event.currentTarget) setShowForgotModal(false); }}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="forgot-password-title"
+            className="lgu-card w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <p className="text-xs font-bold uppercase tracking-[0.16em] text-[#0f4b94]">Account Recovery</p>
+                <h3 id="forgot-password-title" className="mt-1 text-lg font-bold text-slate-900">
+                  Forgot your password?
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowForgotModal(false)}
+                aria-label="Close password recovery notice"
+                className="rounded-lg px-2 py-1 text-sm font-semibold text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+              >
+                &times;
+              </button>
+            </div>
+
+            <p className="mt-3 text-sm leading-relaxed text-slate-600">
+              For account security, password resets are handled directly by the <strong>CSWDO Administrator</strong>.
+            </p>
+
+            <ol className="mt-4 space-y-2 rounded-xl border border-slate-100 bg-slate-50 p-4 text-xs text-slate-700">
+              <li><strong>1.</strong> Contact the CSWDO Lucena Office or your system administrator with your username and assigned office/CDC.</li>
+              <li><strong>2.</strong> Receive a temporary password reset from the CSWDO Admin.</li>
+              <li><strong>3.</strong> Sign in and update your password anytime under <strong>My Profile</strong>.</li>
+            </ol>
+
+            <div className="mt-5 flex justify-end">
+              <button
+                type="button"
+                onClick={() => setShowForgotModal(false)}
+                className="rounded-xl bg-[#0f4b94] px-4 py-2 text-sm font-semibold text-white transition hover:bg-blue-900"
+              >
+                Got it
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

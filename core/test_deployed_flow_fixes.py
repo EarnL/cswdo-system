@@ -186,3 +186,14 @@ class DeployedFlowFixesTests(TestCase):
         self.cdc_a.refresh_from_db()
         self.assertTrue(self.cdc_a.is_accredited)
         self.assertEqual(self.cdc_a.accreditation_status, 'accredited')
+
+    def test_national_benchmark_restricted_to_cswdo_managers(self):
+        for allowed in (self.admin, self.staff):
+            self.client.force_authenticate(allowed)
+            resp = self.client.get('/api/benchmarks/')
+            self.assertEqual(resp.status_code, 200, f'{allowed.role} should access /api/benchmarks/')
+
+        for blocked in (self.cdw_a, self.cho, self.planning):
+            self.client.force_authenticate(blocked)
+            resp = self.client.get('/api/benchmarks/')
+            self.assertEqual(resp.status_code, 403, f'{blocked.role} should be blocked from /api/benchmarks/')
