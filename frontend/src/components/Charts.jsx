@@ -100,14 +100,19 @@ const buildBaseOptions = ({ stacked = false, onClick }) => ({
 const Charts = () => {
   const [performanceRows, setPerformanceRows] = useState([]);
   const [cdcRows, setCdcRows] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [reloadTick, setReloadTick] = useState(0);
   const [activeInsight, setActiveInsight] = useState(null);
   const [rankingSearch, setRankingSearch] = useState('');
 
   useEffect(() => {
     let active = true;
+    setLoading(true);
+    setError('');
     Promise.all([
       api.get('/performance/'),
-      api.get('/cdcs/'),
+      api.get('/cdcs/', { params: { compact: 1 } }),
     ])
       .then(([performanceRes, cdcRes]) => {
         if (!active) return;
@@ -118,10 +123,14 @@ const Charts = () => {
         if (active) {
           setPerformanceRows([]);
           setCdcRows([]);
+          setError('Unable to load center performance data right now.');
         }
+      })
+      .finally(() => {
+        if (active) setLoading(false);
       });
     return () => { active = false; };
-  }, []);
+  }, [reloadTick]);
 
   const allRankedPerformance = useMemo(
     () => [...performanceRows].sort((left, right) => Number(right.overall_score || 0) - Number(left.overall_score || 0)),
@@ -315,6 +324,19 @@ const Charts = () => {
 
   return (
     <div className="space-y-4">
+      {error ? (
+        <div className="lgu-alert-error flex flex-wrap items-center justify-between gap-3">
+          <span>{error}</span>
+          <button
+            type="button"
+            onClick={() => setReloadTick((n) => n + 1)}
+            disabled={loading}
+            className="rounded-lg border border-rose-300 bg-white px-3 py-1.5 text-xs font-bold text-rose-700 hover:bg-rose-50"
+          >
+            {loading ? 'Retrying...' : 'Retry'}
+          </button>
+        </div>
+      ) : null}
       <div className="grid gap-3 md:grid-cols-3">
         <AnalyticsInsight as="div" onOpen={setActiveInsight} insight={{
           title: 'Average Performance Score',

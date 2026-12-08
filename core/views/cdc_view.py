@@ -2,10 +2,29 @@ from rest_framework import viewsets, status
 from rest_framework.decorators import action
 from rest_framework.response import Response
 from rest_framework.permissions import IsAuthenticated
+from django.db.models import Prefetch
 from django.utils import timezone
 from datetime import date, datetime
 from decimal import Decimal
-from core.models import CDC, CDCAuditLog, AuthorityDocument, PermitRecord
+from core.models import (
+    AnnualEvaluation,
+    AuthorityDocument,
+    CDC,
+    CDCAuditLog,
+    ChildAssessmentRecord,
+    ChildHealthRecord,
+    ChildProtectionRecord,
+    CurriculumPlan,
+    EmergencyReadiness,
+    InteractionObservation,
+    PermitRecord,
+    PhysicalEnvironmentAssessment,
+    SafetyIncident,
+    StaffProfile,
+    StaffSchedule,
+    StaffTrainingRecord,
+    SupervisoryVisit,
+)
 from core.serializers import CDCSerializer, CDCDetailSerializer
 from core.services.data_integration_service import DataIntegrationService
 from core.permissions import PlanningReadOnlyAuthenticated
@@ -18,29 +37,32 @@ class CDCViewSet(viewsets.ModelViewSet):
     ).prefetch_related(
         'preopening_requirements',
         'accreditation_requests',
-        'authority_documents',
-        'permit_records',
-        'annual_evaluations',
-        'supervisory_visits',
-        'child_health_records',
-        'emergency_readiness_records',
-        'safety_incidents',
-        'child_protection_records',
-        'physical_environment_assessments',
-        'staff_profiles',
-        'staff_training_records',
-        'interaction_observations',
-        'curriculum_plans',
-        'child_assessment_records',
-        'staff_schedules',
+        Prefetch('authority_documents', queryset=AuthorityDocument.objects.select_related('cdc', 'verified_by')),
+        Prefetch('permit_records', queryset=PermitRecord.objects.select_related('cdc', 'issued_by')),
+        Prefetch('annual_evaluations', queryset=AnnualEvaluation.objects.select_related('cdc', 'evaluated_by')),
+        Prefetch('supervisory_visits', queryset=SupervisoryVisit.objects.select_related('cdc', 'supervisor')),
+        Prefetch('child_health_records', queryset=ChildHealthRecord.objects.select_related('cdc__barangay', 'child', 'recorded_by', 'verified_by')),
+        Prefetch('emergency_readiness_records', queryset=EmergencyReadiness.objects.select_related('cdc', 'assessed_by')),
+        Prefetch('safety_incidents', queryset=SafetyIncident.objects.select_related('cdc', 'child', 'reported_by')),
+        Prefetch('child_protection_records', queryset=ChildProtectionRecord.objects.select_related('cdc', 'reviewed_by')),
+        Prefetch('physical_environment_assessments', queryset=PhysicalEnvironmentAssessment.objects.select_related('cdc', 'assessed_by')),
+        Prefetch('staff_profiles', queryset=StaffProfile.objects.select_related('cdc', 'linked_user', 'recorded_by')),
+        Prefetch('staff_training_records', queryset=StaffTrainingRecord.objects.select_related('cdc', 'staff_profile', 'recorded_by')),
+        Prefetch('interaction_observations', queryset=InteractionObservation.objects.select_related('cdc', 'observed_by')),
+        Prefetch('curriculum_plans', queryset=CurriculumPlan.objects.select_related('cdc__barangay', 'guide', 'recorded_by', 'reviewed_by')),
+        Prefetch('child_assessment_records', queryset=ChildAssessmentRecord.objects.select_related('cdc', 'child', 'assessed_by')),
+        Prefetch('staff_schedules', queryset=StaffSchedule.objects.select_related('cdc', 'recorded_by')),
         'child_set',
-        'audit_logs',
+        Prefetch('audit_logs', queryset=CDCAuditLog.objects.select_related('actor')),
     )
     serializer_class = CDCSerializer
     permission_classes = [PlanningReadOnlyAuthenticated]
 
     def get_queryset(self):
-        queryset = super().get_queryset()
+        if self.action == 'list' and self.request.query_params.get('compact') in ['true', '1']:
+            queryset = CDC.objects.select_related('barangay', 'assigned_cdw').all()
+        else:
+            queryset = super().get_queryset()
         if self.request.user.role == 'cdw':
             queryset = queryset.filter(assigned_cdw=self.request.user)
         return queryset
@@ -67,10 +89,32 @@ class CDCViewSet(viewsets.ModelViewSet):
 
     def list(self, request, *args, **kwargs):
         assigned_to_me = request.query_params.get('assigned_to_me')
+        compact = request.query_params.get('compact') in ['true', '1']
         queryset = self.get_queryset()
 
         if assigned_to_me in ['true', '1'] and request.user.is_authenticated:
             queryset = queryset.filter(assigned_cdw=request.user)
+
+        if compact:
+            rows = [
+                {
+                    'id': cdc.id,
+                    'name': cdc.name,
+                    'barangay': cdc.barangay_id,
+                    'barangay_name': cdc.barangay.name if cdc.barangay else '',
+                    'assigned_cdw': cdc.assigned_cdw_id,
+                    'assigned_cdw_name': cdc.assigned_cdw.username if cdc.assigned_cdw else None,
+                    'current_enrollment': cdc.current_enrollment,
+                    'effective_capacity': cdc.effective_capacity,
+                    'max_capacity': cdc.max_capacity,
+                    'capacity_per_session': cdc.capacity_per_session,
+                    'sessions_per_day': cdc.sessions_per_day,
+                    'is_accredited': cdc.is_accredited,
+                    'accreditation_status': cdc.accreditation_status,
+                }
+                for cdc in queryset
+            ]
+            return Response(rows)
 
         page = self.paginate_queryset(queryset)
         if page is not None:

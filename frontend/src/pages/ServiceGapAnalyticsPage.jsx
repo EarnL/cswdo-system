@@ -173,6 +173,7 @@ function ServiceGapAnalyticsPage() {
   const [followUpChildren, setFollowUpChildren] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [reloadTick, setReloadTick] = useState(0);
   const [needFilter, setNeedFilter] = useState('all');
   const [searchTerm, setSearchTerm] = useState('');
   const [showMethod, setShowMethod] = useState(false);
@@ -191,7 +192,7 @@ function ServiceGapAnalyticsPage() {
           api.get('/integration/gap-analysis/'),
           isPlanningMonitor
             ? Promise.resolve({ data: [] })
-            : api.get('/children/', { params: { status: 'not_enrolled' } }),
+            : api.get('/children/', { params: { status: 'not_enrolled' } }).catch(() => ({ data: [] })),
           api.get('/public-map/'),
         ]);
 
@@ -220,7 +221,7 @@ function ServiceGapAnalyticsPage() {
     return () => {
       isMounted = false;
     };
-  }, [isPlanningMonitor]);
+  }, [isPlanningMonitor, reloadTick]);
 
   const barangayRows = useMemo(() => {
     const byBarangay = new Map();
@@ -720,7 +721,19 @@ function ServiceGapAnalyticsPage() {
             </div>
           </div>
 
-          {error ? <div className="mt-4 lgu-alert-error">{error}</div> : null}
+          {error ? (
+            <div className="mt-4 lgu-alert-error flex flex-wrap items-center justify-between gap-3">
+              <span>{error}</span>
+              <button
+                type="button"
+                onClick={() => setReloadTick((n) => n + 1)}
+                disabled={loading}
+                className="rounded-lg border border-rose-300 bg-white px-3 py-1.5 text-xs font-bold text-rose-700 hover:bg-rose-50"
+              >
+                {loading ? 'Retrying...' : 'Retry'}
+              </button>
+            </div>
+          ) : null}
 
           <details className="mt-4 rounded-xl border border-slate-200 p-3" open={showMethod}>
             <summary className="cursor-pointer text-sm font-semibold" onClick={event => { event.preventDefault(); setShowMethod(!showMethod); }}>Data sources and calculation</summary>

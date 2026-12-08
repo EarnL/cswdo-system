@@ -4,7 +4,7 @@ from core.serializers import PerformanceSerializer
 from core.permissions import AuthenticatedReadManagerWrite
 
 class PerformanceViewSet(viewsets.ModelViewSet):
-    queryset = Performance.objects.all()
+    queryset = Performance.objects.select_related('cdc', 'cdc__barangay').all()
     serializer_class = PerformanceSerializer
     permission_classes = [AuthenticatedReadManagerWrite]
 

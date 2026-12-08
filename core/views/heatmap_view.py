@@ -3,7 +3,7 @@ from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from django.db.models import Q
-from core.models import AcademicYear, Barangay, BarangayPopulationMetrics, CDC, Child, ChildrenGapAnalysis, SNPPlanningRecommendation
+from core.models import AcademicYear, Barangay, BarangayPopulationMetrics, CDC, Child, ChildrenGapAnalysis, PopulationDataSubmission, PopulationMembership, SNPPlanningRecommendation
 from core.services.map_basis_service import shared_map_rows, population_source
 
 
@@ -105,6 +105,14 @@ def _snp_candidates_by_barangay(barangay_ids, academic_year):
     grouped = {}
     if not barangay_ids:
         return grouped
+    current_sub_ids = list(
+        PopulationDataSubmission.objects.filter(status='current_basis').values_list('id', flat=True)
+    )
+    if not current_sub_ids:
+        return grouped
+    member_child_ids = list(
+        PopulationMembership.objects.filter(submission_id__in=current_sub_ids).values_list('child_id', flat=True)
+    )
     candidates = (
         Child.objects.filter(
             barangay_id__in=barangay_ids,
@@ -112,9 +120,8 @@ def _snp_candidates_by_barangay(barangay_ids, academic_year):
             cdc__isnull=True,
             current_status='not_enrolled',
         )
-        .filter(Q(population_memberships__submission__status='current_basis') | Q(population_source_submission__status='current_basis'))
+        .filter(Q(population_source_submission_id__in=current_sub_ids) | Q(id__in=member_child_ids))
         .select_related('population_source_submission')
-        .distinct()
         .order_by('name', 'id')
     )
     for child in candidates:

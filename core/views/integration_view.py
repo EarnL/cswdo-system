@@ -132,7 +132,14 @@ class ChildrenGapAnalysisViewSet(viewsets.ReadOnlyModelViewSet):
     Read-only access to gap analysis (calculated automatically).
     Shows unenrolled children by age group and vulnerability.
     """
-    queryset = ChildrenGapAnalysis.objects.select_related('barangay', 'academic_year', 'population_metrics', 'enrollment_data').all()
+    queryset = ChildrenGapAnalysis.objects.select_related(
+        'barangay',
+        'academic_year',
+        'population_metrics__barangay',
+        'population_metrics__academic_year',
+        'enrollment_data__barangay',
+        'enrollment_data__academic_year',
+    ).all()
     serializer_class = ChildrenGapAnalysisSerializer
     permission_classes = [OfficeAnalyticsPermission]
 
