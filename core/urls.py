@@ -117,9 +117,10 @@ router.register(r'special-needs-assessments', SpecialNeedsAssessmentViewSet, bas
 @api_view(['GET'])
 @permission_classes([IsAuthenticated])
 def reminder_list(request):
+    reminders = ReminderService.get_reminders(request.user)
     return Response({
-        'total': len(ReminderService.get_reminders(request.user)),
-        'reminders': ReminderService.get_reminders(request.user, limit=12),
+        'total': len(reminders),
+        'reminders': reminders[:12],
     })
 
 urlpatterns = [

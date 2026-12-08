@@ -1,4 +1,4 @@
-from core.permissions import OfficeAnalyticsPermission
+from core.permissions import CSWDOPlanningAnalyticsPermission
 """
 Enhanced Benchmark Comparison Views
 Provides comprehensive CDC analytics with location mapping and detailed service coverage analysis
@@ -12,7 +12,7 @@ from core.services.enhanced_benchmark_service import EnhancedBenchmarkService
 
 
 @api_view(['GET'])
-@permission_classes([OfficeAnalyticsPermission])
+@permission_classes([CSWDOPlanningAnalyticsPermission])
 def enhanced_benchmark_comparison(request):
     """
     Get comprehensive system-wide benchmark comparison with detailed CDC analytics
@@ -39,7 +39,7 @@ def enhanced_benchmark_comparison(request):
 
 
 @api_view(['GET'])
-@permission_classes([OfficeAnalyticsPermission])
+@permission_classes([CSWDOPlanningAnalyticsPermission])
 def barangay_cdc_analytics(request, barangay_id):
     """
     Get detailed CDC analytics for a specific barangay
@@ -66,7 +66,7 @@ def barangay_cdc_analytics(request, barangay_id):
 
 
 @api_view(['GET'])
-@permission_classes([OfficeAnalyticsPermission])
+@permission_classes([CSWDOPlanningAnalyticsPermission])
 def cdc_detailed_analytics(request, cdc_id):
     """
     Get comprehensive analytics for a specific CDC
@@ -96,7 +96,7 @@ def cdc_detailed_analytics(request, cdc_id):
 
 
 @api_view(['GET'])
-@permission_classes([OfficeAnalyticsPermission])
+@permission_classes([CSWDOPlanningAnalyticsPermission])
 def location_based_analytics(request):
     """
     Get location-based analytics for mapping and geographic analysis
@@ -122,7 +122,7 @@ def location_based_analytics(request):
 
 
 @api_view(['GET'])
-@permission_classes([OfficeAnalyticsPermission])
+@permission_classes([CSWDOPlanningAnalyticsPermission])
 def benchmark_dashboard_summary(request):
     """
     Get dashboard summary with key metrics and insights

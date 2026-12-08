@@ -1,5 +1,6 @@
 from datetime import date
 
+from django.db.models import Prefetch
 from django.utils import timezone
 from rest_framework import status, viewsets
 from rest_framework.decorators import action
@@ -14,7 +15,9 @@ from core.services.grant_to_operate_service import GrantToOperateService
 
 
 class FeedingProgramViewSet(viewsets.ModelViewSet):
-    queryset = FeedingProgram.objects.select_related('cdc', 'cdc__barangay', 'created_by').prefetch_related('feeding_days')
+    queryset = FeedingProgram.objects.select_related('cdc', 'cdc__barangay', 'created_by').prefetch_related(
+        Prefetch('feeding_days', queryset=FeedingDay.objects.select_related('recorded_by').order_by('feeding_date'))
+    )
     serializer_class = FeedingProgramSerializer
     permission_classes = [IsAuthenticated]
 

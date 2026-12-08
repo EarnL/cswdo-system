@@ -198,10 +198,19 @@ class SNPPlanningRecommendationSerializer(serializers.ModelSerializer):
         return 0
 
     def _cdc_capacity(self, obj):
-        return sum(
-            max(cdc.effective_capacity or 0, cdc.current_enrollment or 0)
-            for cdc in CDC.objects.filter(barangay=obj.barangay)
-        )
+        precomputed = self.context.get('cdc_capacity_by_barangay')
+        if precomputed is not None:
+            return precomputed.get(obj.barangay_id, 0)
+        cache = getattr(self, '_cdc_capacity_cache', None)
+        if cache is None:
+            cache = {}
+            self._cdc_capacity_cache = cache
+        if obj.barangay_id not in cache:
+            cache[obj.barangay_id] = sum(
+                max(cdc.effective_capacity or 0, cdc.current_enrollment or 0)
+                for cdc in CDC.objects.filter(barangay_id=obj.barangay_id)
+            )
+        return cache[obj.barangay_id]
 
     def get_cdc_capacity(self, obj):
         return self._cdc_capacity(obj)
@@ -260,11 +269,14 @@ class SNPPlanningRecommendationSerializer(serializers.ModelSerializer):
         }
 
     def _named_snp_candidates(self, obj):
+        key = (obj.barangay_id, obj.academic_year_id)
+        precomputed = self.context.get('candidates_by_key')
+        if precomputed is not None and key in precomputed:
+            return precomputed[key]
         cache = getattr(self, '_named_candidates_cache', None)
         if cache is None:
             cache = {}
             self._named_candidates_cache = cache
-        key = (obj.barangay_id, obj.academic_year_id)
         if key in cache:
             return cache[key]
         queryset = Child.objects.filter(

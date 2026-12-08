@@ -8,14 +8,19 @@ from rest_framework import viewsets, status
 from rest_framework.decorators import action
 from rest_framework.response import Response
 from rest_framework.permissions import IsAuthenticated
+from django.db.models import Q
 from django.shortcuts import get_object_or_404
 
 from core.models import (
     AcademicYear,
     Barangay,
     BarangayPopulationMetrics,
+    CDC,
+    Child,
     EnrollmentData,
     ChildrenGapAnalysis,
+    PopulationDataSubmission,
+    PopulationMembership,
     SNPPlanningRecommendation,
     DataIntegrationLog,
 )
@@ -200,24 +205,90 @@ class SNPPlanningRecommendationViewSet(viewsets.ViewSet):
     CSWDO uses these to plan Supervised Neighborhood Play programs.
     """
     permission_classes = [OfficeAnalyticsPermission]
-    
+
+    def _base_queryset(self):
+        return SNPPlanningRecommendation.objects.select_related(
+            'barangay',
+            'academic_year',
+            'gap_analysis__barangay',
+            'gap_analysis__academic_year',
+            'gap_analysis__population_metrics__barangay',
+            'gap_analysis__population_metrics__academic_year',
+            'gap_analysis__enrollment_data__barangay',
+            'gap_analysis__enrollment_data__academic_year',
+        )
+
+    def _serializer_context(self, request, recommendations, academic_year=None):
+        rec_list = list(recommendations)
+        barangay_ids = list({rec.barangay_id for rec in rec_list if rec.barangay_id})
+        cdc_capacity_by_barangay = {}
+        if barangay_ids:
+            for cdc in CDC.objects.filter(barangay_id__in=barangay_ids).only(
+                'barangay_id', 'max_capacity', 'capacity_per_session', 'sessions_per_day', 'current_enrollment'
+            ):
+                cdc_capacity_by_barangay[cdc.barangay_id] = cdc_capacity_by_barangay.get(cdc.barangay_id, 0) + max(
+                    cdc.effective_capacity or 0, cdc.current_enrollment or 0
+                )
+
+        candidates_by_key = {}
+        if barangay_ids:
+            current_sub_ids = list(
+                PopulationDataSubmission.objects.filter(status='current_basis').values_list('id', flat=True)
+            )
+            year_ids = list({rec.academic_year_id for rec in rec_list if rec.academic_year_id})
+            years_by_id = {rec.academic_year_id: rec.academic_year for rec in rec_list if rec.academic_year_id}
+            if academic_year and academic_year.id not in years_by_id:
+                years_by_id[academic_year.id] = academic_year
+            for rec in rec_list:
+                candidates_by_key[(rec.barangay_id, rec.academic_year_id)] = []
+            if current_sub_ids and year_ids:
+                member_child_ids = list(
+                    PopulationMembership.objects.filter(submission_id__in=current_sub_ids).values_list('child_id', flat=True)
+                )
+                child_qs = (
+                    Child.objects.filter(barangay_id__in=barangay_ids, academic_year_id__in=year_ids)
+                    .filter(Q(population_source_submission_id__in=current_sub_ids) | Q(id__in=member_child_ids))
+                    .select_related('cdc', 'barangay')
+                    .order_by('cdc_id', 'current_status', 'name', 'id')
+                )
+                for child in child_qs:
+                    ay = years_by_id.get(child.academic_year_id) or academic_year
+                    age = child.age_for_academic_year(ay)
+                    if 3 <= age <= 4:
+                        key = (child.barangay_id, child.academic_year_id)
+                        candidates_by_key.setdefault(key, []).append((child, age))
+
+        return {
+            'request': request,
+            'cdc_capacity_by_barangay': cdc_capacity_by_barangay,
+            'candidates_by_key': candidates_by_key,
+        }
+
     def list(self, request):
         """List all SNP recommendations"""
         academic_year = get_requested_academic_year(request)
-        recommendations = SNPPlanningRecommendation.objects.filter(
-            academic_year=academic_year,
-            gap_analysis__population_metrics__source_submission__status='current_basis', gap_analysis__population_metrics__children_3_4__isnull=False,
-        ).order_by('-recommended_snp_enrollment')
-        serializer = SNPPlanningRecommendationSerializer(recommendations, many=True)
+        recommendations = list(
+            self._base_queryset().filter(
+                academic_year=academic_year,
+                gap_analysis__population_metrics__source_submission__status='current_basis',
+                gap_analysis__population_metrics__children_3_4__isnull=False,
+            ).order_by('-recommended_snp_enrollment')
+        )
+        context = self._serializer_context(request, recommendations, academic_year)
+        serializer = SNPPlanningRecommendationSerializer(recommendations, many=True, context=context)
         return Response(serializer.data)
     
     def retrieve(self, request, pk=None):
         """Get specific SNP recommendation"""
         recommendation = get_object_or_404(
-            SNPPlanningRecommendation.objects.filter(gap_analysis__population_metrics__source_submission__status='current_basis', gap_analysis__population_metrics__children_3_4__isnull=False),
+            self._base_queryset().filter(
+                gap_analysis__population_metrics__source_submission__status='current_basis',
+                gap_analysis__population_metrics__children_3_4__isnull=False,
+            ),
             id=pk,
         )
-        serializer = SNPPlanningRecommendationSerializer(recommendation)
+        context = self._serializer_context(request, [recommendation], recommendation.academic_year)
+        serializer = SNPPlanningRecommendationSerializer(recommendation, context=context)
         return Response(serializer.data)
     
     @action(detail=False, methods=['get'])
@@ -231,12 +302,15 @@ class SNPPlanningRecommendationViewSet(viewsets.ViewSet):
             )
         
         try:
-            recommendation = SNPPlanningRecommendation.objects.get(
+            academic_year = get_requested_academic_year(request)
+            recommendation = self._base_queryset().get(
                 barangay_id=barangay_id,
-                academic_year=get_requested_academic_year(request),
-                gap_analysis__population_metrics__source_submission__status='current_basis', gap_analysis__population_metrics__children_3_4__isnull=False,
+                academic_year=academic_year,
+                gap_analysis__population_metrics__source_submission__status='current_basis',
+                gap_analysis__population_metrics__children_3_4__isnull=False,
             )
-            serializer = SNPPlanningRecommendationSerializer(recommendation)
+            context = self._serializer_context(request, [recommendation], academic_year)
+            serializer = SNPPlanningRecommendationSerializer(recommendation, context=context)
             return Response(serializer.data)
         except SNPPlanningRecommendation.DoesNotExist:
             return Response(
@@ -320,14 +394,18 @@ class SNPPlanningRecommendationViewSet(viewsets.ViewSet):
             )
         
         recommendation = get_object_or_404(
-            SNPPlanningRecommendation.objects.filter(gap_analysis__population_metrics__source_submission__status='current_basis', gap_analysis__population_metrics__children_3_4__isnull=False),
+            self._base_queryset().filter(
+                gap_analysis__population_metrics__source_submission__status='current_basis',
+                gap_analysis__population_metrics__children_3_4__isnull=False,
+            ),
             id=pk,
         )
         recommendation.status = 'approved'
         recommendation.reviewed_by = request.user
         recommendation.save()
         
-        serializer = SNPPlanningRecommendationSerializer(recommendation)
+        context = self._serializer_context(request, [recommendation], recommendation.academic_year)
+        serializer = SNPPlanningRecommendationSerializer(recommendation, context=context)
         return Response({
             'message': f'SNP recommendation for {recommendation.barangay.name} approved',
             'data': serializer.data

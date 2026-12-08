@@ -226,10 +226,10 @@ function PredictiveAnalyticsPage() {
     setActiveInsight({ title, period: forecastPeriod, meaning: insight.meaning,
       findings: items.length ? items.map(item => {
         const detail = title === 'Data Availability'
-          ? `${historyLabel(item)} ? ${basisLabel(item.evidence_level) || 'Not recorded'}`
+          ? `${historyLabel(item)} · ${basisLabel(item.evidence_level) || 'Not recorded'}`
           : title === 'Extra Slots Needed' ? `${formatNumber(item.additional_slots_needed)} extra slots`
           : `${formatNumber(item.projected_enrollment_final_year)} projected / ${formatNumber(item.effective_capacity)} capacity`;
-        return `${item.cdc_name} (${item.barangay}) ? ${detail}`;
+        return `${item.cdc_name} (${item.barangay}) · ${detail}`;
       }) : ['No CDCs in this group.'] });
   };
 

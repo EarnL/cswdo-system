@@ -108,7 +108,16 @@ class GrantToOperateService:
 
     @staticmethod
     def has_valid_grant(cdc):
-        return GrantToOperateService.get_status(cdc)['has_valid_grant']
+        if not cdc:
+            return False
+        today = timezone.localdate()
+        return bool(
+            cdc.is_accredited
+            and cdc.accreditation_status == 'accredited'
+            and cdc.license_number
+            and cdc.license_expiry_date
+            and cdc.license_expiry_date >= today
+        )
 
     @staticmethod
     def cdw_operating_error(cdc):

@@ -238,7 +238,7 @@ function Login() {
             <ol className="mt-4 space-y-2 rounded-xl border border-slate-100 bg-slate-50 p-4 text-xs text-slate-700">
               <li><strong>1.</strong> Contact the CSWDO Lucena Office or your system administrator with your username and assigned office/CDC.</li>
               <li><strong>2.</strong> Receive a temporary password reset from the CSWDO Admin.</li>
-              <li><strong>3.</strong> Sign in and update your password anytime under <strong>My Profile</strong>.</li>
+              <li><strong>3.</strong> Sign in using your temporary password. Contact the CSWDO Admin anytime you need a new password reset.</li>
             </ol>
 
             <div className="mt-5 flex justify-end">

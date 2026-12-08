@@ -205,6 +205,19 @@ class CDCViewSet(viewsets.ModelViewSet):
         except Exception:
             pass
 
+    def _reject_staff_cdw_reassignment(self, request, instance=None):
+        if request.user.role == 'admin' or 'assigned_cdw' not in request.data:
+            return None
+        raw_val = request.data.get('assigned_cdw')
+        normalized = None if raw_val in (None, '') else str(raw_val)
+        current = None if (instance is None or instance.assigned_cdw_id is None) else str(instance.assigned_cdw_id)
+        if normalized != current:
+            return Response(
+                {'error': 'Only CSWDO Admin can assign or reassign a CDW to a CDC.'},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        return None
+
     def create(self, request, *args, **kwargs):
         """CSWDO staff encode CDC records; admins retain final control."""
         if request.user.role not in ['admin', 'staff']:
@@ -212,6 +225,9 @@ class CDCViewSet(viewsets.ModelViewSet):
                 {'error': 'Only CSWDO staff or administrators can register new CDCs'},
                 status=status.HTTP_403_FORBIDDEN
             )
+        denied = self._reject_staff_cdw_reassignment(request)
+        if denied:
+            return denied
         return super().create(request, *args, **kwargs)
 
     def update(self, request, *args, **kwargs):
@@ -220,6 +236,9 @@ class CDCViewSet(viewsets.ModelViewSet):
                 {'error': 'Only CSWDO staff or administrators can update CDC records'},
                 status=status.HTTP_403_FORBIDDEN
             )
+        denied = self._reject_staff_cdw_reassignment(request, self.get_object())
+        if denied:
+            return denied
         return super().update(request, *args, **kwargs)
 
     def partial_update(self, request, *args, **kwargs):
@@ -228,6 +247,9 @@ class CDCViewSet(viewsets.ModelViewSet):
                 {'error': 'Only CSWDO staff or administrators can update CDC records'},
                 status=status.HTTP_403_FORBIDDEN
             )
+        denied = self._reject_staff_cdw_reassignment(request, self.get_object())
+        if denied:
+            return denied
         return super().partial_update(request, *args, **kwargs)
 
     def destroy(self, request, *args, **kwargs):

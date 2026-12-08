@@ -104,9 +104,16 @@ class NotificationService:
     @classmethod
     def sync_user_notifications(cls, user) -> None:
         if user.role in ['cho', 'admin', 'staff', 'planning', 'city_planning']:
+            from django.conf import settings
+            from django.core.cache import cache
             from core.services.population_request_service import process_schedules, process_reminders
-            process_schedules()
-            process_reminders()
+            is_test_db = settings.DATABASES.get('default', {}).get('NAME') == ':memory:'
+            if is_test_db or cache.add('cswdo_notif_population_tick', True, 60):
+                try:
+                    process_schedules()
+                    process_reminders()
+                except Exception:
+                    cache.delete('cswdo_notif_population_tick')
         generated = cls._build_generated_notifications(user)
         active_keys = set()
 

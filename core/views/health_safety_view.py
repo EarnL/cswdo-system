@@ -3,7 +3,7 @@ from rest_framework import status, viewsets
 from rest_framework.decorators import action
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
-from core.permissions import OperationalRecordPermission
+from core.permissions import ChildReportPermission
 
 from core.models import ChildHealthRecord, ChildProtectionRecord, EmergencyReadiness, SafetyIncident
 from core.serializers import (
@@ -15,17 +15,17 @@ from core.serializers import (
 
 
 class HealthSafetyBaseViewSet(viewsets.ModelViewSet):
-    permission_classes = [OperationalRecordPermission]
+    permission_classes = [ChildReportPermission]
 
     def _can_access_cdc(self, user, cdc):
-        if user.role in ['admin', 'staff', 'cho', 'planning', 'city_planning']:
+        if user.role in ['admin', 'staff']:
             return True
         if user.role == 'cdw' and cdc.assigned_cdw_id == user.id:
             return True
         return False
 
     def _can_manage(self, user):
-        return user.role in ['admin', 'staff', 'cho'] or user.role == 'cdw'
+        return user.role in ['admin', 'staff', 'cdw']
 
     def get_queryset(self):
         queryset = super().get_queryset()
@@ -83,7 +83,7 @@ class ChildHealthRecordViewSet(HealthSafetyBaseViewSet):
         serializer.save(recorded_by=self.request.user)
 
     def _can_review(self, user):
-        return user.role in ['admin', 'staff', 'cho']
+        return user.role in ['admin', 'staff']
 
     @action(detail=True, methods=['post'])
     def start_review(self, request, pk=None):

@@ -431,13 +431,18 @@ function PopulationDataPage() {
       const [key, data] = ageRows[element.index] || [];
       const label = ageLabels[key] || `Age ${key}`;
       const total = ageRows.reduce((sum, [, row]) => sum + Number(row?.count || 0), 0);
-      const insight = sliceInsight(label, Number(data?.count || 0), total, 'people');
+      const insight = sliceInsight({
+        label,
+        value: Number(data?.count || 0),
+        total,
+        action: 'Use this share to plan daycare capacity and outreach.',
+      });
       setActiveChartInsight({
         title: 'Population Age Profile',
         selectedLabel: label,
         selectedValue: `${formatNumber(data?.count || 0)} people`,
         meaning: 'Shows the age distribution of the validated population submission.',
-        itemInsight: `${insight.detail}`,
+        itemInsight: insight,
         findings: simpleFinding({
           ...getExtremes(ageRows.map(([ageKey, row]) => ({ name: ageLabels[ageKey] || `Age ${ageKey}`, count: Number(row?.count || 0) })), (row) => row.count),
           labelGetter: (row) => row.name,

@@ -273,11 +273,12 @@ function CDCDetailPage({ mode = 'profile' }) {
       ? `/staff/curriculum-assessment?cdc=${cdcId}`
       : `/admin/curriculum-assessment?cdc=${cdcId}`;
   const canManageCompliance = ['admin', 'staff'].includes(role || '');
-  const canManageHealthSafety = ['admin', 'staff', 'cho', 'cdw'].includes(role || '');
+  const canManageHealthSafety = ['admin', 'staff', 'cdw'].includes(role || '');
+  const canManageChildHealth = role === 'cdw';
   const canManageStaffing = ['admin', 'staff', 'cdw'].includes(role || '');
   const canManageCurriculum = ['admin', 'staff', 'cdw'].includes(role || '');
-  const canManageEnvironment = ['admin', 'staff', 'cho', 'cdw'].includes(role || '');
-  const canManageInteractions = ['admin', 'staff', 'cho', 'cdw'].includes(role || '');
+  const canManageEnvironment = ['admin', 'staff', 'cdw'].includes(role || '');
+  const canManageInteractions = ['admin', 'staff', 'cdw'].includes(role || '');
 
   const fetchCdc = useCallback(async () => {
     try {
@@ -680,9 +681,9 @@ function CDCDetailPage({ mode = 'profile' }) {
         <section className="rounded-[18px] border border-slate-200 bg-white p-5 shadow-sm">
           <div className="grid gap-5 lg:grid-cols-[1fr_310px_300px] lg:items-center">
             <div>
-              <Link to={directoryPath} className="inline-flex items-center gap-2 text-sm font-bold text-[#0f4b94] hover:text-[#0b3b76]">
+              <Link to={role === 'cdw' ? '/cdw' : directoryPath} className="inline-flex items-center gap-2 text-sm font-bold text-[#0f4b94] hover:text-[#0b3b76]">
                 <AppIcon name="chevronLeft" className="h-4 w-4" />
-                Back to CDC Directory
+                {role === 'cdw' ? 'Back to Dashboard' : 'Back to CDC Directory'}
               </Link>
               <div className="mt-4 inline-flex items-center gap-2 rounded-full bg-sky-50 px-3 py-1 text-sm font-bold text-[#0f4b94]">
                 <AppIcon name="map" className="h-4 w-4" />
@@ -2602,6 +2603,9 @@ function CDCDetailPage({ mode = 'profile' }) {
                 className="rounded-3xl border border-slate-200 bg-slate-50 p-5"
               >
                 <p className="text-lg font-semibold text-slate-900">Child Health Record</p>
+                {!canManageChildHealth ? (
+                  <p className="mt-1 text-xs font-medium text-slate-500">View-only for CSWDO — only the assigned CDW can add or edit child health records.</p>
+                ) : null}
                 <div className="mt-4 grid gap-4">
                   <select
                     name="child"
@@ -2726,8 +2730,9 @@ function CDCDetailPage({ mode = 'profile' }) {
                   />
                   <button
                     type="submit"
-                    disabled={savingKey === 'childHealth'}
-                    className="rounded-2xl bg-[#0f4b94] px-4 py-3 font-semibold text-white disabled:opacity-60"
+                    disabled={savingKey === 'childHealth' || !canManageChildHealth}
+                    title={!canManageChildHealth ? 'Only the assigned CDW can add child health records.' : undefined}
+                    className="rounded-2xl bg-[#0f4b94] px-4 py-3 font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     {savingKey === 'childHealth' ? 'Saving...' : 'Save Child Health Record'}
                   </button>

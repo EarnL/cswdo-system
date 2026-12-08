@@ -20,6 +20,7 @@ class PopulationRequestSerializer(RequestFieldsMixin, serializers.ModelSerialize
     academic_year_name = serializers.CharField(source='academic_year.name', read_only=True)
     status_label = serializers.CharField(source='get_status_display', read_only=True)
     deadline_status = serializers.CharField(read_only=True, allow_null=True)
+    can_manage = serializers.SerializerMethodField()
     submission = serializers.SerializerMethodField()
 
     def validate(self, attrs):
@@ -34,6 +35,13 @@ class PopulationRequestSerializer(RequestFieldsMixin, serializers.ModelSerialize
     def get_created_by_name(self, obj):
         return obj.created_by.get_full_name() or obj.created_by.username
 
+    def get_can_manage(self, obj):
+        request = self.context.get('request')
+        user = getattr(request, 'user', None)
+        if not user or not user.is_authenticated:
+            return False
+        return user.role == 'admin' or obj.created_by_id == user.id
+
     def get_submission(self, obj):
         submission = getattr(obj, 'submission', None)
         if self.context.get('request') and self.context['request'].user.role in ['admin', 'staff'] and obj.status != 'completed':
@@ -44,15 +52,23 @@ class PopulationRequestSerializer(RequestFieldsMixin, serializers.ModelSerialize
 
     class Meta:
         model = PopulationDataRequest
-        fields = ['id', 'correction_of', 'overlap_reason', 'title', 'purpose', 'instructions', 'coverage', 'period_start', 'period_end', 'due_date', 'revision_due_date', 'academic_year', 'academic_year_name', 'assigned_to', 'assigned_to_name', 'created_by', 'created_by_name', 'status', 'status_label', 'deadline_status', 'cancellation_reason', 'created_at', 'updated_at', 'completed_at', 'schedule', 'submission']
+        fields = ['id', 'correction_of', 'overlap_reason', 'title', 'purpose', 'instructions', 'coverage', 'period_start', 'period_end', 'due_date', 'revision_due_date', 'academic_year', 'academic_year_name', 'assigned_to', 'assigned_to_name', 'created_by', 'created_by_name', 'can_manage', 'status', 'status_label', 'deadline_status', 'cancellation_reason', 'created_at', 'updated_at', 'completed_at', 'schedule', 'submission']
         read_only_fields = ['assigned_to', 'created_by', 'status', 'revision_due_date', 'cancellation_reason', 'created_at', 'updated_at', 'completed_at', 'schedule']
 
 
 class PopulationScheduleSerializer(RequestFieldsMixin, serializers.ModelSerializer):
     assigned_to_name = serializers.SerializerMethodField()
+    can_manage = serializers.SerializerMethodField()
 
     def get_assigned_to_name(self, obj):
         return 'City Health Office (CHO)'
+
+    def get_can_manage(self, obj):
+        request = self.context.get('request')
+        user = getattr(request, 'user', None)
+        if not user or not user.is_authenticated:
+            return False
+        return user.role == 'admin' or obj.created_by_id == user.id
 
     def validate(self, attrs):
         start = attrs['next_period_start']
@@ -67,5 +83,5 @@ class PopulationScheduleSerializer(RequestFieldsMixin, serializers.ModelSerializ
 
     class Meta:
         model = PopulationRequestSchedule
-        fields = ['id', 'title', 'purpose', 'instructions', 'coverage', 'assigned_to', 'assigned_to_name', 'created_by', 'frequency', 'next_period_start', 'due_days', 'is_active', 'created_at']
+        fields = ['id', 'title', 'purpose', 'instructions', 'coverage', 'assigned_to', 'assigned_to_name', 'created_by', 'can_manage', 'frequency', 'next_period_start', 'due_days', 'is_active', 'created_at']
         read_only_fields = ['assigned_to', 'created_by', 'is_active', 'created_at']

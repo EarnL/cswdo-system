@@ -325,7 +325,7 @@ function UserManagementPage() {
       <label className="block">
         <span className="mb-1 block text-sm font-bold text-slate-700">Role</span>
         <select name="role" value={currentForm.role} onChange={onChange} className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2">
-          {roleOptions.map((role) => (
+          {roleOptions.filter((role) => role.value !== 'all').map((role) => (
             <option key={role.value} value={role.value}>{role.label}</option>
           ))}
         </select>
@@ -616,6 +616,8 @@ function UserManagementPage() {
               </div>
               <button type="button" onClick={closeModal} className="rounded-lg border border-slate-200 px-3 py-2 text-sm font-bold text-slate-600">Close</button>
             </div>
+
+            {error ? <div className="mb-4 lgu-alert-error">{error}</div> : null}
 
             {modal === 'create' ? renderUserForm(form, (event) => handleFormChange(event, setForm), createUser, 'Create Account', creating) : null}
             {modal === 'edit' ? renderUserForm(editForm, (event) => handleFormChange(event, setEditForm), submitEdit, 'Save Changes', savingId === selectedUser?.id) : null}

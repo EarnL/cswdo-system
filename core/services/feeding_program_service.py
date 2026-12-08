@@ -67,13 +67,21 @@ class FeedingProgramService:
         updated = queryset.update(status='missed')
         return updated
 
-    def get_program_metrics(self, program: FeedingProgram) -> Dict[str, Any]:
-        self.mark_missed_days(program)
+    def get_program_metrics(self, program: FeedingProgram, update_missed: bool = False) -> Dict[str, Any]:
+        today = timezone.localdate()
+        if update_missed:
+            self.mark_missed_days(program)
 
-        feeding_days = list(program.feeding_days.order_by('feeding_date'))
+        feeding_days = sorted(program.feeding_days.all(), key=lambda d: d.feeding_date)
         completed_days = [day for day in feeding_days if day.status == 'completed']
-        missed_days = [day for day in feeding_days if day.status == 'missed']
-        scheduled_days = [day for day in feeding_days if day.status == 'scheduled']
+        missed_days = [
+            day for day in feeding_days
+            if day.status == 'missed' or (day.status == 'scheduled' and day.feeding_date < today)
+        ]
+        scheduled_days = [
+            day for day in feeding_days
+            if day.status == 'scheduled' and day.feeding_date >= today
+        ]
 
         completed_count = len(completed_days)
         remaining_count = max(0, program.target_feeding_days - completed_count)
@@ -82,7 +90,7 @@ class FeedingProgramService:
         ) if program.target_feeding_days else 0
 
         estimated_completion_day = feeding_days[program.target_feeding_days - 1] if feeding_days and len(feeding_days) >= program.target_feeding_days else None
-        next_scheduled_day = next((day for day in scheduled_days if day.feeding_date >= timezone.localdate()), None)
+        next_scheduled_day = scheduled_days[0] if scheduled_days else None
 
         total_beneficiaries_served = sum(day.beneficiaries_served for day in completed_days)
         total_attendance = sum(day.attendance_count for day in completed_days)
@@ -151,10 +159,13 @@ class FeedingProgramService:
 
     def get_monitoring_summary(self, programs=None) -> Dict[str, Any]:
         if programs is None:
-            programs = FeedingProgram.objects.select_related('cdc', 'cdc__barangay').all()
+            programs = FeedingProgram.objects.select_related('cdc', 'cdc__barangay').prefetch_related('feeding_days').all()
+        else:
+            programs = programs.prefetch_related('feeding_days')
+        program_list = list(programs)
         summary_rows = []
         totals = {
-            'total_programs': programs.count(),
+            'total_programs': len(program_list),
             'active_programs': 0,
             'completed_programs': 0,
             'total_completed_days': 0,
@@ -163,7 +174,7 @@ class FeedingProgramService:
             'total_missed_days': 0,
         }
 
-        for program in programs:
+        for program in program_list:
             metrics = self.get_program_metrics(program)
             summary_rows.append({
                 'id': program.id,

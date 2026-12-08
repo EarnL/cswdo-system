@@ -386,6 +386,7 @@ const HeatmapMap = ({ expanded = false, exitHref = '', dashboard = false }) => {
   const [fullScreen, setFullScreen] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
   const [loadError, setLoadError] = useState(false);
+  const geoJsonRef = useRef(null);
   const isExpanded = expanded || fullScreen;
   const controlClass = 'rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-600';
   const selectBarangay = (key) => { setSelectedId(key); setDetailsOpen(true); };
@@ -597,7 +598,7 @@ const HeatmapMap = ({ expanded = false, exitHref = '', dashboard = false }) => {
 
         return {
           ...rowWithGaps,
-          status: status.label === 'No CDC Available' ? 'no_cdc' : status.label === 'No Available Data' ? 'no_data' : status.label === 'High Service Need' ? 'service_gap' : status.label === 'Near Capacity' ? 'near_capacity' : 'stable',
+          status: status.label === 'No CDC Available' ? 'no_cdc' : status.label === 'No Available Data' ? 'no_data' : ['High Service Need', 'Overpopulated'].includes(status.label) ? 'service_gap' : status.label === 'Near Capacity' ? 'near_capacity' : 'stable',
           need_level: needScore >= 70 ? 'critical' : needScore >= 35 ? 'elevated' : 'watch',
         };
       })
@@ -685,6 +686,33 @@ const HeatmapMap = ({ expanded = false, exitHref = '', dashboard = false }) => {
     ? `${formatDate(infoSource.period_start)} – ${formatDate(infoSource.period_end)}`
     : 'Not recorded';
 
+  const buildBarangayPopupHtml = (feature, row) => `
+    <div class="text-sm">
+      <strong>${escapeHtml(getBarangayFeatureName(feature))}</strong><br/>
+      CDCs: ${escapeHtml(centerCount(row))}<br/>
+      Children 3-4: ${row?.has_population_data ? escapeHtml(formatNumber(row.children_3_4 ?? row.children_0_5)) : 'Not available'}<br/>
+      Enrolled: ${escapeHtml(formatNumber(row?.enrollment || 0))}
+    </div>
+  `;
+
+  useEffect(() => {
+    const layerGroup = geoJsonRef.current;
+    if (!layerGroup?.eachLayer) return;
+    layerGroup.eachLayer((layer) => {
+      if (!layer?.feature) return;
+      if (layer.setStyle) {
+        layer.setStyle(getBarangayVisualStyle(layer.feature));
+      }
+      const row = barangayByKey.get(getBarangayFeatureKey(layer.feature));
+      const popupHtml = buildBarangayPopupHtml(layer.feature, row);
+      if (layer.getPopup?.()) {
+        layer.setPopupContent(popupHtml);
+      } else if (layer.bindPopup) {
+        layer.bindPopup(popupHtml);
+      }
+    });
+  });
+
   const renderMapCanvas = (height, minHeight) => (
     <div className="relative" style={{ height, minHeight, width: '100%' }}>
       <MapContainer
@@ -706,7 +734,8 @@ const HeatmapMap = ({ expanded = false, exitHref = '', dashboard = false }) => {
       <Pane name="cdc-halo" style={{ zIndex: 430 }} />
       <Pane name="cdc-markers" style={{ zIndex: 460 }} />
       <GeoJSON
-        key={`lucena-city-boundary-${viewMode}-${selectedStatus}-${selectedId || 'none'}-${refreshKey}`}
+        ref={geoJsonRef}
+        key={`lucena-city-boundary-${viewMode}-${selectedStatus}-${refreshKey}`}
         data={lucenaBarangays}
         pane="lucena-boundary"
         style={getBarangayVisualStyle}
@@ -714,7 +743,7 @@ const HeatmapMap = ({ expanded = false, exitHref = '', dashboard = false }) => {
         onEachFeature={(feature, layer) => {
           const featureKey = getBarangayFeatureKey(feature);
           const row = barangayByKey.get(featureKey);
-          layer.bindTooltip(getBarangayFeatureName(feature), {
+          layer.bindTooltip(escapeHtml(getBarangayFeatureName(feature)), {
             sticky: true,
             direction: 'top',
             opacity: 0.88,
@@ -722,14 +751,7 @@ const HeatmapMap = ({ expanded = false, exitHref = '', dashboard = false }) => {
           layer.on({
             click: () => selectBarangay(featureKey),
           });
-          layer.bindPopup(`
-            <div class="text-sm">
-              <strong>${escapeHtml(getBarangayFeatureName(feature))}</strong><br/>
-              CDCs: ${escapeHtml(centerCount(row))}<br/>
-              Children 3-4: ${row?.has_population_data ? escapeHtml(formatNumber(row.children_3_4 ?? row.children_0_5)) : 'Not available'}<br/>
-              Enrolled: ${escapeHtml(formatNumber(row?.enrollment || 0))}
-            </div>
-          `);
+          layer.bindPopup(buildBarangayPopupHtml(feature, row));
         }}
       />
 

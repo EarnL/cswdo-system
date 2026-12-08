@@ -116,7 +116,7 @@ function SummaryCard({ label, value, hint, icon = 'dashboard', tone = 'blue', to
         {to ? <AppIcon name="chevronRight" className="mt-1 h-4 w-4 text-[#0f4b94]" /> : null}
       </div>
       <p className="mt-4 text-xs font-black uppercase text-slate-500">{label}</p>
-      <p className="mt-1 text-xl font-black text-slate-950">{value || 'Not set'}</p>
+      <p className="mt-1 text-xl font-black text-slate-950">{value !== null && value !== undefined && value !== '' ? value : 'Not set'}</p>
       {hint ? <p className="mt-2 text-xs font-semibold text-slate-500">{hint}</p> : null}
     </div>
   );
@@ -164,6 +164,8 @@ function PreGrantGuideItem({ item, index }) {
 function CDWDashboard() {
   const [assignedCdc, setAssignedCdc] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
+  const [reloadTick, setReloadTick] = useState(0);
   const [guideOpen, setGuideOpen] = useState(() => localStorage.getItem('cdwOperatingGuideCollapsed') !== 'true');
 
   useEffect(() => {
@@ -171,13 +173,17 @@ function CDWDashboard() {
 
     async function loadAssignedCdc() {
       setLoading(true);
+      setLoadError('');
       try {
         const response = await api.get('/cdcs/', { params: { assigned_to_me: true } });
         const cdcs = Array.isArray(response.data) ? response.data : [];
         if (mounted) { setAssignedCdc(cdcs.find(cdc => cdc.has_valid_grant_to_operate) || cdcs[0] || null); }
       } catch (error) {
         console.error('Failed to load assigned CDC:', error);
-        if (mounted) setAssignedCdc(null);
+        if (mounted) {
+          setAssignedCdc(null);
+          setLoadError('Unable to load your assigned CDC status right now. Please try again.');
+        }
       } finally {
         if (mounted) setLoading(false);
       }
@@ -187,7 +193,7 @@ function CDWDashboard() {
     return () => {
       mounted = false;
     };
-  }, []);
+  }, [reloadTick]);
 
   const grantStatus = assignedCdc?.grant_to_operate_status || {};
   const populationCards = (assignedCdc ? [assignedCdc] : []).map(cdc => <PopulationBasisNotice key={cdc.id} cdcId={cdc.id} onApplied={() => api.get(`/cdcs/${cdc.id}/`).then(({ data }) => {
@@ -431,9 +437,26 @@ function CDWDashboard() {
     );
   }
 
+  if (!loading && loadError) {
+    return (
+      <RoleLayout role="cdw">
+        <div className="lgu-alert-error flex flex-wrap items-center justify-between gap-3">
+          <span>{loadError}</span>
+          <button
+            type="button"
+            onClick={() => setReloadTick((n) => n + 1)}
+            className="rounded-lg border border-rose-300 bg-white px-3 py-1.5 text-xs font-bold text-rose-700 hover:bg-rose-50"
+          >
+            Retry
+          </button>
+        </div>
+      </RoleLayout>
+    );
+  }
+
   return (
     <RoleLayout role="cdw">
-        <div className="mb-5"><ChildTransfers onChanged={() => api.get(`/cdcs/${assignedCdc.id}/`).then(response => setAssignedCdc(response.data)).catch(() => {})} /></div>
+        {assignedCdc ? <div className="mb-5"><ChildTransfers onChanged={() => api.get(`/cdcs/${assignedCdc.id}/`).then(response => setAssignedCdc(response.data)).catch(() => {})} /></div> : null}
       <div className="grid gap-5">
         <section className="rounded-lg border border-slate-200 bg-white p-5 shadow-sm">
           {loading ? (

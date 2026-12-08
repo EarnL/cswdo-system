@@ -1,5 +1,5 @@
 from rest_framework import status, viewsets
-from rest_framework.permissions import IsAuthenticated
+from core.permissions import OperationalRecordPermission
 from rest_framework.response import Response
 
 from core.models import PhysicalEnvironmentAssessment
@@ -9,17 +9,17 @@ from core.serializers import PhysicalEnvironmentAssessmentSerializer
 class PhysicalEnvironmentAssessmentViewSet(viewsets.ModelViewSet):
     queryset = PhysicalEnvironmentAssessment.objects.select_related('cdc', 'cdc__barangay', 'assessed_by').all()
     serializer_class = PhysicalEnvironmentAssessmentSerializer
-    permission_classes = [IsAuthenticated]
+    permission_classes = [OperationalRecordPermission]
 
     def _can_access_cdc(self, user, cdc):
-        if user.role in ['admin', 'staff', 'cho', 'planning', 'city_planning']:
+        if user.role in ['admin', 'staff', 'planning', 'city_planning']:
             return True
         if user.role == 'cdw' and cdc.assigned_cdw_id == user.id:
             return True
         return False
 
     def _can_manage(self, user):
-        return user.role in ['admin', 'staff', 'cho'] or user.role == 'cdw'
+        return user.role in ['admin', 'staff', 'cdw']
 
     def get_queryset(self):
         queryset = super().get_queryset()

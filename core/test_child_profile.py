@@ -44,8 +44,7 @@ class ChildProfileTests(TestCase):
     def test_read_only_role_cannot_edit_or_upload(self):
         self.client.force_authenticate(self.planner)
         response = self.client.get(self.url)
-        self.assertEqual(response.status_code, 200)
-        self.assertFalse(response.data['can_edit'])
+        self.assertEqual(response.status_code, 403)
         self.assertEqual(self.client.patch(self.url, {'guardian_name': 'Changed'}).status_code, 403)
         self.assertEqual(self.client.patch(self.url, {'photo': self.photo()}, format='multipart').status_code, 403)
         self.child.refresh_from_db()

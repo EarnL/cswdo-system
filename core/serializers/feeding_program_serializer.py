@@ -28,7 +28,7 @@ class FeedingProgramSerializer(AssignedCDCSerializer):
         read_only_fields = ('created_by',)
 
     def get_feeding_days(self, obj):
-        days = obj.feeding_days.order_by('feeding_date')
+        days = sorted(obj.feeding_days.all(), key=lambda d: d.feeding_date)
         return FeedingDaySerializer(days, many=True).data
 
     def get_schedule_days_display(self, obj):

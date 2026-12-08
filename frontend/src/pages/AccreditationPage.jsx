@@ -381,7 +381,7 @@ function AccreditationPage() {
     setSaving(true);
     setError('');
     try {
-      const response = await api.post(`/accreditation-requests/${selected.id}/needs-revision/`, { remarks: staffRemarks || adminRemarks });
+      const response = await api.post(`/accreditation-requests/${selected.id}/needs-revision/`, { remarks: isAdmin ? adminRemarks : (staffRemarks || adminRemarks) });
       refreshSelected(response.data);
       setMessage('Request marked as needing revision.');
     } catch (err) {
@@ -699,7 +699,7 @@ function AccreditationPage() {
                   >
                     Submit to Admin
                   </button>
-                  <button type="button" onClick={markNeedsRevision} disabled={saving} className="rounded-lg bg-orange-600 px-4 py-2 text-sm font-black text-white disabled:opacity-50">Return for Revision</button>
+                  <button type="button" onClick={markNeedsRevision} disabled={saving || selected.status === 'forwarded_to_admin'} className="rounded-lg bg-orange-600 px-4 py-2 text-sm font-black text-white disabled:opacity-50">Return for Revision</button>
                 </div>
               </FloatingReviewPanel>
             </div>
@@ -853,8 +853,8 @@ function AdminReviewQueue({ requests, onOpen, isFocusedRequest = () => false }) 
               </dl>
             </div>
             <div className="flex flex-wrap items-center justify-between gap-3 rounded-b-xl border-t border-slate-100 bg-slate-50/70 px-5 py-4">
-              <p className="text-xs text-slate-500">{view === 'pending' ? 'Submitted' : 'Decision'} ? {formatDateTime(view === 'pending' ? request.requested_at : request.final_decision_at)}</p>
-              <button type="button" onClick={() => onOpen(request)} className={view === 'pending' ? 'lgu-button-primary' : 'lgu-button-secondary'}>{view === 'pending' ? 'Review Request' : 'View Details'} <span aria-hidden="true">?</span></button>
+              <p className="text-xs text-slate-500">{view === 'pending' ? 'Submitted' : 'Decision'} · {formatDateTime(view === 'pending' ? request.requested_at : request.final_decision_at)}</p>
+              <button type="button" onClick={() => onOpen(request)} className={view === 'pending' ? 'lgu-button-primary' : 'lgu-button-secondary'}>{view === 'pending' ? 'Review Request' : 'View Details'} <span aria-hidden="true">→</span></button>
             </div>
           </article>
         ))}
@@ -1357,7 +1357,7 @@ function ReadOnlyChecklist({ request, template }) {
         <div className="mt-4 divide-y divide-slate-100">
           {section.items.map(item => <article key={item.id} className="py-4 first:pt-0">
             <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between"><p className="text-sm font-semibold text-slate-800">{item.label}</p><span className={`shrink-0 self-start rounded-full px-3 py-1 text-xs font-bold ${answers[item.id]?.compliance === 'yes' ? 'bg-emerald-50 text-emerald-800' : 'bg-slate-100 text-slate-600'}`}>{labels[answers[item.id]?.compliance] || answers[item.id]?.compliance || 'Not recorded'}</span></div>
-            <p className="mt-2 text-xs text-slate-500">{item.points} pt ? {item.evidence || item.method || 'Evidence not recorded'}</p>
+            <p className="mt-2 text-xs text-slate-500">{item.points} pt · {item.evidence || item.method || 'Evidence not recorded'}</p>
             {answers[item.id]?.remarks && <p className="mt-3 rounded-lg bg-slate-50 p-3 text-sm text-slate-700"><span className="font-bold">Remarks: </span>{answers[item.id].remarks}</p>}
           </article>)}
         </div>

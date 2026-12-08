@@ -15,7 +15,7 @@ from core.models import AcademicYear, CDC, Child, ChildHealthRecord, SpecialNeed
 from core.serializers import ChildSerializer
 from core.services.data_integration_service import DataIntegrationService
 from core.services.grant_to_operate_service import GrantToOperateService
-from core.permissions import OperationalRecordPermission
+from core.permissions import ChildReportPermission
 from core.models import CDCPopulationBasis, PopulationMembership, Barangay, ChildTransfer
 from core.services.population_basis_service import working_year, basis_for
 
@@ -39,17 +39,17 @@ class ChildViewSet(viewsets.ModelViewSet):
         )
     ).all()
     serializer_class = ChildSerializer
-    permission_classes = [OperationalRecordPermission]
+    permission_classes = [ChildReportPermission]
 
     def _can_access_cdc(self, user, cdc):
-        if user.role in ['admin', 'staff', 'cho', 'planning', 'city_planning']:
+        if user.role in ['admin', 'staff']:
             return True
         if user.role == 'cdw' and cdc.assigned_cdw_id == user.id:
             return True
         return False
 
     def _can_manage(self, user):
-        return user.role in ['admin', 'staff', 'cho'] or user.role == 'cdw'
+        return user.role in ['admin', 'staff', 'cdw']
 
     def can_edit_record(self, child):
         user = self.request.user
@@ -451,8 +451,11 @@ class ChildViewSet(viewsets.ModelViewSet):
         cdc = serializer.validated_data.get('cdc')
         if not self._can_manage(request.user) or (cdc and not self._can_access_cdc(request.user, cdc)):
             return Response({'error': 'You are not allowed to register children for this CDC.'}, status=status.HTTP_403_FORBIDDEN)
-        if request.user.role == 'cdw' and cdc and not GrantToOperateService.has_valid_grant(cdc):
-            return Response({'error': GrantToOperateService.cdw_operating_error(cdc)}, status=status.HTTP_403_FORBIDDEN)
+        if request.user.role == 'cdw':
+            if cdc and not GrantToOperateService.has_valid_grant(cdc):
+                return Response({'error': GrantToOperateService.cdw_operating_error(cdc)}, status=status.HTTP_403_FORBIDDEN)
+            if not cdc and not any(GrantToOperateService.has_valid_grant(c) for c in CDC.objects.filter(assigned_cdw=request.user)):
+                return Response({'error': 'An active Grant to Operate is required before registering children.'}, status=status.HTTP_403_FORBIDDEN)
 
         duplicates = []
         if cdc:

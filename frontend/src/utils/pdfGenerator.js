@@ -23,7 +23,7 @@ function getCertificateDateParts(value) {
   const date = value ? new Date(value) : new Date();
   return {
     day: date.getDate(),
-    month: date.getMonth() + 1,
+    month: date.toLocaleString('en-US', { month: 'long' }),
     year: date.getFullYear(),
     display: date.toLocaleDateString(),
   };

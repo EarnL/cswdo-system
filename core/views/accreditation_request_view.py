@@ -53,7 +53,7 @@ def build_grant_to_operate_pdf(request_obj, certificate_number, issued_on):
         'for compliance to requirements set by the ECCD Council for Center-Based Programs',
         'for 0 to 4 Years Old Children.',
         '',
-        f'Given this {issued_on.day} day of {issued_on.month}, {issued_on.year}',
+        f'Given this {issued_on.day} day of {issued_on.strftime("%B")}, {issued_on.year}',
         'in Lucena City, Quezon, Philippines.',
         '',
         '',

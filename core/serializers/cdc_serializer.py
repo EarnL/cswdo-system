@@ -113,6 +113,11 @@ class CDCSerializer(serializers.ModelSerializer):
         items = self._items(manager)
         return items[0] if items else None
 
+    def _is_external_monitor_role(self):
+        request = self.context.get('request')
+        user = getattr(request, 'user', None)
+        return bool(user and getattr(user, 'role', None) in ('cho', 'planning', 'city_planning'))
+
     def _serialize_latest(self, manager, serializer_class):
         instance = self._first(manager)
         if not instance:
@@ -213,15 +218,21 @@ class CDCSerializer(serializers.ModelSerializer):
         }
 
     def get_latest_child_health_record(self, obj):
+        if self._is_external_monitor_role():
+            return None
         return self._serialize_latest(obj.child_health_records, ChildHealthRecordSerializer)
 
     def get_latest_emergency_readiness(self, obj):
         return self._serialize_latest(obj.emergency_readiness_records, EmergencyReadinessSerializer)
 
     def get_latest_safety_incident(self, obj):
+        if self._is_external_monitor_role():
+            return None
         return self._serialize_latest(obj.safety_incidents, SafetyIncidentSerializer)
 
     def get_latest_child_protection_record(self, obj):
+        if self._is_external_monitor_role():
+            return None
         return self._serialize_latest(obj.child_protection_records, ChildProtectionRecordSerializer)
 
     def get_child_health_records_count(self, obj):
@@ -276,9 +287,13 @@ class CDCSerializer(serializers.ModelSerializer):
         }
 
     def get_latest_staff_profile(self, obj):
+        if self._is_external_monitor_role():
+            return None
         return self._serialize_latest(obj.staff_profiles, StaffProfileSerializer)
 
     def get_latest_staff_training_record(self, obj):
+        if self._is_external_monitor_role():
+            return None
         return self._serialize_latest(obj.staff_training_records, StaffTrainingRecordSerializer)
 
     def get_staff_profiles_count(self, obj):
@@ -492,9 +507,13 @@ class CDCSerializer(serializers.ModelSerializer):
         }
 
     def get_latest_curriculum_plan(self, obj):
+        if self._is_external_monitor_role():
+            return None
         return self._serialize_latest(obj.curriculum_plans, CurriculumPlanSerializer)
 
     def get_latest_child_assessment_record(self, obj):
+        if self._is_external_monitor_role():
+            return None
         return self._serialize_latest(obj.child_assessment_records, ChildAssessmentRecordSerializer)
 
     def get_latest_staff_schedule(self, obj):

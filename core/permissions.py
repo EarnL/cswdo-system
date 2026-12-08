@@ -1,31 +1,41 @@
 from rest_framework.permissions import BasePermission, SAFE_METHODS
 
 
+KNOWN_ROLES = ('admin', 'staff', 'cdw', 'cho', 'planning', 'city_planning')
+
+
+def _effective_role(user):
+    if not user or not user.is_authenticated:
+        return None
+    if user.role in KNOWN_ROLES:
+        return user.role
+    if user.is_superuser:
+        return 'admin'
+    return None
+
+
 class IsCSWDOManager(BasePermission):
     def has_permission(self, request, view):
-        return bool(
-            request.user
-            and request.user.is_authenticated
-            and request.user.role in ['admin', 'staff']
-        )
+        return _effective_role(request.user) in ('admin', 'staff')
 
 
 class AuthenticatedReadManagerWrite(IsCSWDOManager):
     def has_permission(self, request, view):
         if request.method in SAFE_METHODS:
-            return bool(request.user and request.user.is_authenticated)
+            return _effective_role(request.user) is not None
         return super().has_permission(request, view)
 
 
 class PlanningReadOnlyAuthenticated(BasePermission):
-    """Authenticated access, with City Planning restricted to monitoring reads."""
+    """Authenticated access for known office roles, with City Planning restricted to monitoring reads."""
 
     message = 'City Planning has view-only access to this information.'
 
     def has_permission(self, request, view):
-        if not request.user or not request.user.is_authenticated:
+        role = _effective_role(request.user)
+        if role is None:
             return False
-        if request.user.role in ['planning', 'city_planning']:
+        if role in ('planning', 'city_planning'):
             return request.method in SAFE_METHODS
         return True
 
@@ -33,20 +43,26 @@ class PlanningReadOnlyAuthenticated(BasePermission):
 class OfficeAnalyticsPermission(PlanningReadOnlyAuthenticated):
     """City-wide internal analysis is not part of the assigned-center portal."""
     def has_permission(self, request, view):
-        return super().has_permission(request, view) and request.user.role != 'cdw'
+        return super().has_permission(request, view) and _effective_role(request.user) != 'cdw'
+
+
+class CSWDOPlanningAnalyticsPermission(PlanningReadOnlyAuthenticated):
+    """CSWDO and City Planning monitoring analytics (excludes CDW and CHO)."""
+    def has_permission(self, request, view):
+        return super().has_permission(request, view) and _effective_role(request.user) in (
+            'admin', 'staff', 'planning', 'city_planning',
+        )
 
 
 class OperationalRecordPermission(PlanningReadOnlyAuthenticated):
     """Known office roles only; Planning may monitor but cannot modify care records."""
 
     def has_permission(self, request, view):
-        return super().has_permission(request, view) and request.user.role in (
-            'admin', 'staff', 'cdw', 'cho', 'planning', 'city_planning',
-        )
+        return super().has_permission(request, view) and _effective_role(request.user) in KNOWN_ROLES
 
 
 class ChildReportPermission(OperationalRecordPermission):
-    """Detailed assessment and report workspaces are CSWDO/CDW only."""
+    """Detailed child, health, assessment, and report workspaces are CSWDO/CDW only."""
 
     def has_permission(self, request, view):
-        return super().has_permission(request, view) and request.user.role in ('admin', 'staff', 'cdw')
+        return super().has_permission(request, view) and _effective_role(request.user) in ('admin', 'staff', 'cdw')

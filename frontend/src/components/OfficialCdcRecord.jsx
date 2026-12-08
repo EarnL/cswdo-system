@@ -127,7 +127,7 @@ export default function OfficialCdcRecord({ cdc, directoryPath, workspacePath, r
           <Link to={workspacePath} className="official-record-button">Records & Documents</Link>
           <button type="button" onClick={() => window.print()} className="official-record-button"><AppIcon name="print" className="h-4 w-4" />Print / Save PDF</button>
         </div>
-        <p className="official-record-download-note">Printable HTML download ? Includes file references</p>
+        <p className="official-record-download-note">Printable HTML download · Includes file references</p>
       </div>
       {error ? <p role="alert" className="mt-3 text-sm text-rose-700">{error}</p> : null}
     </section>

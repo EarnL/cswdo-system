@@ -45,7 +45,7 @@ def can_read_file(user, obj):
         return True
     label = obj._meta.model_name
     # Do not expose private child, report, pre-opening, or curriculum uploads to unrelated offices.
-    if label in ('report', 'reportdraft', 'specialneedsassessment', 'preopeningrequirement', 'curriculumplan'):
+    if label in ('child', 'report', 'reportdraft', 'specialneedsassessment', 'preopeningrequirement', 'curriculumplan'):
         if user.role != 'cdw':
             return False
         cdc = getattr(obj, 'cdc', None)
