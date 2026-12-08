@@ -22,47 +22,85 @@ import { toast } from '../components/ToastProvider';
 ChartJS.register(ArcElement, BarElement, CategoryScale, LinearScale, Title, Tooltip, Legend);
 
 const formatNumber = (value) => Number(value || 0).toLocaleString();
-const formatPercent = (value) => `${Number(value || 0).toFixed(2)}%`;
+const formatPercent = (value) => `${Number(value || 0).toFixed(1)}%`;
 const POPULATION_ACTION_TIMEOUT_MS = 5 * 60 * 1000;
 
 const ageLabels = {
-  early_childhood_0_2: 'Early Childhood 0-2',
-  daycare_3_4: 'Daycare 3-4',
-  kindergarten_5: 'Kindergarten 5',
-  early_school_6_9: 'Early School 6-9',
-  pre_teen_10_12: 'Pre-Teen 10-12',
-  adolescents_13_17: 'Adolescents 13-17',
-  young_adults_18_24: 'Young Adults 18-24',
-  adults_25_59: 'Adults 25-59',
-  seniors_60_plus: 'Seniors 60+',
+  early_childhood_0_2: 'Ages 0–2',
+  daycare_3_4: 'Daycare (Ages 3–4)',
+  kindergarten_5: 'Age 5 (Kindergarten)',
+  early_school_6_9: 'Ages 6–9',
+  pre_teen_10_12: 'Ages 10–12',
+  adolescents_13_17: 'Ages 13–17',
+  young_adults_18_24: 'Ages 18–24',
+  adults_25_59: 'Ages 25–59',
+  seniors_60_plus: 'Ages 60+',
 };
 
-function StatCard({ label, value, tone = 'blue', hint }) {
-  const tones = {
-    blue: 'border-slate-200 bg-white text-[#0f4b94]',
-    green: 'border-slate-200 bg-white text-emerald-700',
-    amber: 'border-slate-200 bg-white text-amber-700',
-    rose: 'border-slate-200 bg-white text-slate-700',
+const statusBadgeMeta = (status) => {
+  const map = {
+    current_basis: { label: 'Current Basis', cls: 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200' },
+    sent_to_cswdo: { label: 'Pending Approval', cls: 'bg-amber-50 text-amber-800 ring-1 ring-amber-200' },
+    archived: { label: 'Archived', cls: 'bg-slate-100 text-slate-600 ring-1 ring-slate-200' },
+    rejected_by_admin: { label: 'Rejected', cls: 'bg-rose-50 text-rose-700 ring-1 ring-rose-200' },
+    received_by_cswdo: { label: 'Received', cls: 'bg-sky-50 text-sky-700 ring-1 ring-sky-200' },
+  };
+  return map[status] || { label: (status || 'Unknown').replaceAll('_', ' '), cls: 'bg-slate-100 text-slate-600' };
+};
+
+const priorityBadgeClass = (priority) => {
+  if (priority === 'high') return 'bg-rose-50 text-rose-700 ring-1 ring-rose-200';
+  if (priority === 'medium') return 'bg-amber-50 text-amber-800 ring-1 ring-amber-200';
+  return 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200';
+};
+
+const normalizeBarangayRow = (value) => {
+  if (typeof value === 'number') {
+    return {
+      count: value,
+      children_total: value,
+      under_five_total: value,
+      school_age_total: 0,
+      adolescent_total: 0,
+      planning_priority: value >= 25 ? 'high' : value >= 15 ? 'medium' : 'standard',
+    };
+  }
+  return value || {};
+};
+
+const normalizeAgeRow = (value, totalPop) => {
+  if (typeof value === 'number') {
+    const pct = totalPop ? (value / totalPop) * 100 : 0;
+    return { count: value, percentage: pct };
+  }
+  return value || { count: 0, percentage: 0 };
+};
+
+function StatCard({ label, value, accent = 'blue', hint }) {
+  const accents = {
+    blue: 'border-l-[#0f4b94] text-[#0f4b94]',
+    green: 'border-l-emerald-600 text-emerald-700',
+    amber: 'border-l-amber-500 text-amber-700',
+    slate: 'border-l-slate-400 text-slate-800',
   };
 
   return (
-    <div className={`rounded-xl border p-5 shadow-sm ${tones[tone]}`}>
-      <p className="text-xs font-semibold text-slate-500">{label}</p>
-      <p className="mt-2 text-2xl font-bold">{value}</p>
-      {hint && <p className="mt-2 text-xs text-slate-500">{hint}</p>}
+    <div className={`lgu-card rounded-xl border border-slate-200 border-l-4 bg-white px-4 py-4 shadow-sm ${accents[accent]}`}>
+      <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">{label}</p>
+      <p className="mt-1.5 text-2xl font-bold tabular-nums">{value}</p>
+      {hint && <p className="mt-1 text-xs text-slate-500">{hint}</p>}
     </div>
   );
 }
 
-function HistoryNote({ item }) {
+function LatestHistoryLine({ item }) {
   const latest = item?.history?.[0];
   if (!latest) return null;
   return (
-    <div className="mt-3 border-l-2 border-slate-200 pl-3">
-      <p className="text-xs font-bold uppercase tracking-[0.16em] text-slate-500">Latest update</p>
-      <p className="mt-1 text-sm font-semibold text-slate-700">{latest.message}</p>
-      {latest.remarks ? <p className="mt-1 text-xs text-slate-500">Remarks: {latest.remarks}</p> : null}
-    </div>
+    <p className="mt-2 text-xs text-slate-500">
+      <span className="font-semibold text-slate-700">Audit:</span> {latest.message}
+      {latest.remarks ? ` · "${latest.remarks}"` : ''}
+    </p>
   );
 }
 
@@ -78,10 +116,12 @@ function PopulationDataPage() {
   const [actionState, setActionState] = useState(null);
   const [feedback, setFeedback] = useState(null);
   const [selectedAnalysis, setSelectedAnalysis] = useState(null);
+  const [modalTab, setModalTab] = useState('overview');
   const [activeChartInsight, setActiveChartInsight] = useState(null);
   const [barangaySearch, setBarangaySearch] = useState('');
   const [priorityFilter, setPriorityFilter] = useState('all');
   const [historyLimit, setHistoryLimit] = useState(8);
+
   const notificationFocus = useMemo(() => new URLSearchParams(location.search).get('notification_focus') || '', [location.search]);
   const isPendingPopulationFocus = notificationFocus === 'cswdo_population_waiting';
   const isActionProcessing = Boolean(actionState);
@@ -126,6 +166,13 @@ function PopulationDataPage() {
     fetchPopulationData();
   }, [fetchPopulationData]);
 
+  const openAnalytics = (dataset, initialTab = 'overview') => {
+    setBarangaySearch('');
+    setPriorityFilter('all');
+    setModalTab(initialTab);
+    setSelectedAnalysis(dataset);
+  };
+
   const handleMarkReceived = async (dataId) => {
     if (!isAdmin || isActionProcessing) return;
     setFeedback(null);
@@ -166,8 +213,8 @@ function PopulationDataPage() {
     setFeedback(null);
     setActionState({
       key: `${dataId}-archive`,
-      title: 'Applying new population basis',
-      message: 'Updating population-dependent records and displays...',
+      title: 'Archiving population basis',
+      message: 'Moving dataset to history and refreshing planning figures...',
     });
     try {
       await api.post(
@@ -179,14 +226,14 @@ function PopulationDataPage() {
       await fetchPopulationData();
       setFeedback({
         type: 'success',
-        title: 'New population basis applied successfully.',
+        title: 'Population basis archived.',
         message: 'The outdated basis was moved to history and all population-dependent displays were refreshed.',
       });
     } catch (err) {
       console.error('Failed to archive population basis:', err);
       setFeedback({
         type: 'error',
-        title: 'Failed to apply the new population basis.',
+        title: 'Failed to archive the population basis.',
         message: err?.response?.data?.error || err?.response?.data?.detail || 'Please try again.',
       });
     } finally {
@@ -215,7 +262,7 @@ function PopulationDataPage() {
       setFeedback({
         type: 'success',
         title: 'Population data rejected.',
-        message: 'The forwarded file was moved to history and was not applied as the current basis.',
+        message: 'The forwarded file was moved to history and returned for CHO revision.',
       });
     } catch (err) {
       console.error('Failed to reject population data:', err);
@@ -243,14 +290,20 @@ function PopulationDataPage() {
     return receivedData.filter((item) => String(item.academic_year) === String(selectedAcademicYear));
   }, [receivedData, selectedAcademicYear]);
 
-  const processedData = useMemo(
-    () => scopedReceivedData.filter((item) => item.status === 'current_basis'),
-    [scopedReceivedData]
-  );
+  const selectedAcademicYearRecord = academicYears.find((year) => String(year.id) === String(selectedAcademicYear));
+  const isViewingActiveYear = Boolean(selectedAcademicYearRecord?.is_active);
+
+  const activeBasisList = useMemo(() => {
+    const current = scopedReceivedData.filter((item) => item.status === 'current_basis');
+    if (current.length > 0 || isViewingActiveYear) return current;
+    return scopedReceivedData.filter((item) => item.status === 'archived').slice(0, 1);
+  }, [scopedReceivedData, isViewingActiveYear]);
+
   const pendingData = useMemo(
     () => (isAdmin ? scopedReceivedData.filter((item) => item.status === 'sent_to_cswdo') : []),
     [isAdmin, scopedReceivedData]
   );
+
   const historyData = useMemo(
     () =>
       receivedData.filter((item) => {
@@ -259,74 +312,79 @@ function PopulationDataPage() {
       }),
     [receivedData, selectedAcademicYear]
   );
-  const selectedAcademicYearRecord = academicYears.find((year) => String(year.id) === String(selectedAcademicYear));
 
   const totals = useMemo(() => {
-    return processedData.reduce(
+    return activeBasisList.reduce(
       (acc, item) => {
         acc.population += item.total_population || 0;
         acc.records += item.total_records || 0;
-        acc.sources += item.data_sources || 0;
         return acc;
       },
-      { population: 0, records: 0, sources: 0 }
+      { population: 0, records: 0 }
     );
-  }, [processedData]);
+  }, [activeBasisList]);
 
   const analysis = selectedAnalysis?.analysis_results || {};
   const executiveSummary = analysis.executive_summary || {};
-  const barangayBreakdown = analysis.geographic_analysis?.barangay_breakdown || selectedAnalysis?.barangay_breakdown || {};
-  const barangayRows = Object.entries(barangayBreakdown);
-  const ageDistribution = analysis.age_distribution || selectedAnalysis?.age_distribution || {};
-  const ageRows = Object.entries(ageDistribution).filter(([key]) => !key.includes('0_1'));
-  const interventions = analysis.risk_assessment?.intervention_priorities || [];
-  const policyRecommendations = analysis.policy_recommendations || {};
-  const staffing = analysis.resource_allocation?.staffing_requirements || {};
-  const facilities = analysis.resource_allocation?.facility_needs || {};
+  const totalPopForModal = executiveSummary.total_population || selectedAnalysis?.total_population || 0;
+
+  const barangayRows = useMemo(() => {
+    const raw = analysis.geographic_analysis?.barangay_breakdown || selectedAnalysis?.barangay_breakdown || {};
+    return Object.entries(raw)
+      .map(([name, val]) => [name, normalizeBarangayRow(val)])
+      .sort((a, b) => (b[1].under_five_total || b[1].count || 0) - (a[1].under_five_total || a[1].count || 0));
+  }, [analysis.geographic_analysis?.barangay_breakdown, selectedAnalysis?.barangay_breakdown]);
+
+  const ageRows = useMemo(() => {
+    const raw = analysis.age_distribution || selectedAnalysis?.age_distribution || {};
+    return Object.entries(raw)
+      .filter(([key]) => !key.includes('0_1'))
+      .map(([key, val]) => [key, normalizeAgeRow(val, totalPopForModal)])
+      .filter(([, val]) => (val.count || 0) > 0);
+  }, [analysis.age_distribution, selectedAnalysis?.age_distribution, totalPopForModal]);
+
   const filteredBarangayRows = useMemo(() => {
+    const q = barangaySearch.trim().toLowerCase();
     return barangayRows.filter(([barangay, data]) => {
-      const matchesSearch = barangay.toLowerCase().includes(barangaySearch.trim().toLowerCase());
+      const matchesSearch = !q || barangay.toLowerCase().includes(q);
       const matchesPriority = priorityFilter === 'all' || (data.planning_priority || 'standard') === priorityFilter;
       return matchesSearch && matchesPriority;
     });
   }, [barangayRows, barangaySearch, priorityFilter]);
-  const topBarangays = filteredBarangayRows.slice(0, 8);
-  const topChildrenBarangays = filteredBarangayRows.slice(0, 5);
-  const highestUnderFiveBarangays = [...filteredBarangayRows]
-    .sort((a, b) => (b[1].under_five_total || 0) - (a[1].under_five_total || 0))
-    .slice(0, 5);
-  const highestVulnerabilityBarangays = [...filteredBarangayRows]
-    .sort(
-      (a, b) =>
-        ((b[1].low_income_families || 0) + (b[1].persons_with_disability || 0) + (b[1].single_parent_households || 0)) -
-        ((a[1].low_income_families || 0) + (a[1].persons_with_disability || 0) + (a[1].single_parent_households || 0))
-    )
-    .slice(0, 5);
+
+  const topChartBarangays = useMemo(() => barangayRows.slice(0, 8), [barangayRows]);
+  const topUnderFiveBarangays = useMemo(
+    () => [...barangayRows].sort((a, b) => (b[1].under_five_total || 0) - (a[1].under_five_total || 0)).slice(0, 5),
+    [barangayRows]
+  );
+
+  const modalChildTotal = executiveSummary.child_population ?? barangayRows.reduce((s, [, d]) => s + (d.children_total || 0), 0);
+  const modalUnderFiveTotal = executiveSummary.under_five_population ?? barangayRows.reduce((s, [, d]) => s + (d.under_five_total || 0), 0);
 
   const barangayChildrenChartData = useMemo(() => ({
-    labels: topBarangays.map(([barangay]) => barangay),
+    labels: topChartBarangays.map(([barangay]) => barangay),
     datasets: [
       {
-        label: 'Children 0-17',
-        data: topBarangays.map(([, data]) => data.children_total || 0),
-        backgroundColor: '#0284c7',
-        borderRadius: 12,
+        label: 'Children 0–17',
+        data: topChartBarangays.map(([, data]) => data.children_total || 0),
+        backgroundColor: '#0f4b94',
+        borderRadius: 6,
       },
       {
         label: 'Under 5',
-        data: topBarangays.map(([, data]) => data.under_five_total || 0),
+        data: topChartBarangays.map(([, data]) => data.under_five_total || 0),
         backgroundColor: '#f59e0b',
-        borderRadius: 12,
+        borderRadius: 6,
       },
     ],
-  }), [topBarangays]);
+  }), [topChartBarangays]);
 
   const ageChartData = useMemo(() => ({
-    labels: ageRows.map(([key]) => ageLabels[key] || key),
+    labels: ageRows.map(([key]) => ageLabels[key] || `Age ${key}`),
     datasets: [
       {
         data: ageRows.map(([, data]) => data.count || 0),
-        backgroundColor: ['#0f766e', '#0284c7', '#7c3aed', '#f59e0b', '#ef4444', '#14b8a6', '#2563eb', '#64748b', '#a855f7'],
+        backgroundColor: ['#0f4b94', '#0284c7', '#14b8a6', '#f59e0b', '#6366f1', '#ec4899', '#64748b'],
         borderColor: '#ffffff',
         borderWidth: 2,
       },
@@ -339,144 +397,92 @@ function PopulationDataPage() {
     onClick: (_event, elements) => {
       const element = elements?.[0];
       if (!element) return;
-      const [barangay, data] = topBarangays[element.index] || [];
+      const [barangay, data] = topChartBarangays[element.index] || [];
       setActiveChartInsight({
         title: 'Children by Barangay',
         selectedLabel: barangay,
-        selectedValue: `${formatNumber(data?.children_total || 0)} children 0-17`,
-        meaning: 'This bar chart shows where children are concentrated by barangay. It helps CSWDO see which areas may need more CDC slots, outreach, or child-development support.',
-        itemInsight: `${barangay} has ${formatNumber(data?.children_total || 0)} children ages 0-17 and ${formatNumber(data?.under_five_total || 0)} children under five. A high under-five count matters because these children are closest to CDC service age.`,
+        selectedValue: `${formatNumber(data?.children_total || 0)} children 0–17`,
+        meaning: 'Shows where children are concentrated by barangay so CSWDO can prioritize daycare slots and outreach.',
+        itemInsight: `${barangay} has ${formatNumber(data?.children_total || 0)} children ages 0–17 and ${formatNumber(data?.under_five_total || 0)} under five.`,
         findings: simpleFinding({
-          ...getExtremes(topBarangays.map(([name, row]) => ({ name, ...row })), (row) => row.children_total),
+          ...getExtremes(topChartBarangays.map(([name, row]) => ({ name, ...row })), (row) => row.children_total),
           labelGetter: (row) => row.name,
-          unit: ' children ages 0-17',
+          unit: ' children ages 0–17',
         }),
-        methodology: 'The chart plots children ages 0-17 and under-five counts from the analyzed barangay breakdown.',
+        methodology: 'Plots children ages 0–17 and under-five counts from the analyzed barangay breakdown.',
         period: selectedAnalysis?.title || 'Selected population submission',
-        factors: ['Barangay-level child population', 'Under-five population', 'Current search and priority filters', 'Uploaded population dataset quality'],
-        actions: ['Prioritize barangays with high under-five counts for CDC and child-development planning.', 'Compare child population with service gap analytics.', 'Use the filtered table below for exact barangay records.'],
+        factors: ['Barangay-level child population', 'Under-five population', 'Uploaded population dataset'],
+        actions: ['Compare high under-five barangays with Service Coverage Gaps.', 'Switch to the Barangay Breakdown tab for exact figures.'],
       });
     },
     onHover: (event) => {
       if (event?.native?.target) event.native.target.style.cursor = 'pointer';
     },
-    plugins: {
-      legend: { position: 'top' },
-    },
-    scales: {
-      y: {
-        beginAtZero: true,
-        ticks: { precision: 0 },
-      },
-    },
-  }), [selectedAnalysis?.title, topBarangays]);
+    plugins: { legend: { position: 'top' } },
+    scales: { y: { beginAtZero: true, ticks: { precision: 0 } } },
+  }), [selectedAnalysis?.title, topChartBarangays]);
 
   const doughnutOptions = useMemo(() => ({
     responsive: true,
     maintainAspectRatio: false,
-    cutout: '62%',
+    cutout: '64%',
     onClick: (_event, elements) => {
       const element = elements?.[0];
       if (!element) return;
       const [key, data] = ageRows[element.index] || [];
+      const label = ageLabels[key] || `Age ${key}`;
+      const total = ageRows.reduce((sum, [, row]) => sum + Number(row?.count || 0), 0);
+      const insight = sliceInsight(label, Number(data?.count || 0), total, 'people');
       setActiveChartInsight({
         title: 'Population Age Profile',
-        selectedLabel: ageLabels[key] || key,
+        selectedLabel: label,
         selectedValue: `${formatNumber(data?.count || 0)} people`,
-        meaning: 'This round chart shows the age mix of the submitted population. It helps users see whether planning should focus more on young children, school-age children, adolescents, adults, or seniors.',
-        itemInsight: sliceInsight({
-          label: ageLabels[key] || key,
-          value: data?.count || 0,
-          total: ageRows.reduce((sum, [, item]) => sum + Number(item?.count || 0), 0),
-          action: ['Daycare 3-4'].includes(ageLabels[key] || key)
-            ? 'This group is important for CDC and early childhood planning.'
-            : 'Use this group for the matching CSWDO program or referral plan.',
-        }),
+        meaning: 'Shows the age distribution of the validated population submission.',
+        itemInsight: `${insight.detail}`,
         findings: simpleFinding({
-          ...getExtremes(ageRows.map(([ageKey, row]) => ({ label: ageLabels[ageKey] || ageKey, ...row })), (row) => row.count),
-          labelGetter: (row) => row.label,
+          ...getExtremes(ageRows.map(([ageKey, row]) => ({ name: ageLabels[ageKey] || `Age ${ageKey}`, count: Number(row?.count || 0) })), (row) => row.count),
+          labelGetter: (row) => row.name,
           unit: ' people',
         }),
-        methodology: 'Age groups are counted from the selected population file and displayed as proportional segments.',
+        methodology: 'Groups uploaded population records into age brackets.',
         period: selectedAnalysis?.title || 'Selected population submission',
-        factors: ['Age group counts', 'Uploaded records', 'Barangay data coverage', 'Data quality score'],
-        actions: ['Use under-five and child-age groups for CDC planning.', 'Use adolescent and adult groups for complementary CSWDO services.', 'Check data quality before using the distribution for major decisions.'],
+        factors: ['Age distribution in validated CHO dataset'],
+        actions: ['Focus CDC capacity planning on Daycare (Ages 3–4) and Early Childhood (Ages 0–2) brackets.'],
       });
     },
     onHover: (event) => {
       if (event?.native?.target) event.native.target.style.cursor = 'pointer';
     },
-    plugins: {
-      legend: {
-        position: 'bottom',
-        labels: { boxWidth: 12, padding: 14 },
-      },
-    },
+    plugins: { legend: { position: 'bottom' } },
   }), [ageRows, selectedAnalysis?.title]);
 
   const handleExportBarangayCsv = () => {
-    if (!filteredBarangayRows.length) {
-      toast.warning('No barangay summary is available for export.');
-      return;
-    }
-
-    const headers = [
-      'Barangay',
-      'Total Population',
-      'Children 0-17',
-      'Under 5',
-      'School Age 6-12',
-      'Adolescents 13-17',
-      'Persons With Disability',
-      'Single Parent Households',
-      'Low Income Families',
-      'Planning Priority',
-    ];
-
-    const lines = filteredBarangayRows.map(([barangay, data]) => [
+    if (!selectedAnalysis) return;
+    const headers = ['Barangay', 'Total Population', 'Children 0-17', 'Under Five', 'School Age', 'Priority'];
+    const rows = filteredBarangayRows.map(([barangay, data]) => [
       barangay,
       data.count || 0,
       data.children_total || 0,
       data.under_five_total || 0,
       data.school_age_total || 0,
-      data.adolescent_total || 0,
-      data.persons_with_disability || 0,
-      data.single_parent_households || 0,
-      data.low_income_families || 0,
       data.planning_priority || 'standard',
     ]);
-
-    const csv = [headers, ...lines]
-      .map((row) =>
-        row
-          .map((cell) => `"${String(cell ?? '').replace(/"/g, '""')}"`)
-          .join(',')
-      )
+    const csvContent = [headers, ...rows]
+      .map((row) => row.map((cell) => `"${String(cell).replace(/"/g, '""')}"`).join(','))
       .join('\n');
-
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
-    const safeTitle = (selectedAnalysis?.title || 'population-summary').replace(/[^a-z0-9]+/gi, '-').toLowerCase();
     link.href = url;
-    link.download = `${safeTitle}-barangay-summary.csv`;
-    document.body.appendChild(link);
+    link.download = `${(selectedAnalysis.title || 'population-summary').toLowerCase().replace(/[^a-z0-9]+/g, '-')}.csv`;
     link.click();
-    link.remove();
     URL.revokeObjectURL(url);
   };
 
   const handlePrintSummary = () => {
-    if (!selectedAnalysis) {
-      return;
-    }
-
-    const printWindow = window.open('', '_blank', 'width=1100,height=850');
-    if (!printWindow) {
-      toast.warning('Please allow pop-ups to print the planning summary.');
-      return;
-    }
-
+    if (!selectedAnalysis) return;
+    const printWindow = window.open('', '_blank', 'width=1024,height=768');
+    if (!printWindow) return;
     const summaryRows = filteredBarangayRows
       .map(
         ([barangay, data]) => `
@@ -486,58 +492,46 @@ function PopulationDataPage() {
             <td>${escapeHtml(formatNumber(data.children_total))}</td>
             <td>${escapeHtml(formatNumber(data.under_five_total))}</td>
             <td>${escapeHtml(formatNumber(data.school_age_total))}</td>
-            <td>${escapeHtml(formatNumber(data.adolescent_total))}</td>
-            <td>${escapeHtml(data.planning_priority || 'standard')}</td>
+            <td>${escapeHtml((data.planning_priority || 'standard').toUpperCase())}</td>
           </tr>
         `
       )
       .join('');
 
-    const highlights = (analysis.planning_highlights || []).map((item) => `<li>${escapeHtml(item)}</li>`).join('');
-    const topBarangayLabel = escapeHtml(executiveSummary.highest_child_population_barangay?.barangay || 'N/A');
-    const topBarangayCount = executiveSummary.highest_child_population_barangay?.children_total || 0;
-    const safeTitle = escapeHtml(selectedAnalysis.title);
-
     printWindow.document.write(`
       <html>
         <head>
-          <title>${safeTitle} - CSWDO Planning Summary</title>
+          <title>${escapeHtml(selectedAnalysis.title)} - CSWDO Population Summary</title>
           <style>
-            body { font-family: Arial, sans-serif; margin: 32px; color: #0f172a; }
-            h1, h2, h3 { margin-bottom: 8px; }
-            .meta, .cards { margin-bottom: 24px; }
-            .cards { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
-            .card { border: 1px solid #cbd5e1; border-radius: 12px; padding: 14px; background: #f8fafc; }
-            table { width: 100%; border-collapse: collapse; margin-top: 14px; }
-            th, td { border: 1px solid #cbd5e1; padding: 10px; text-align: left; }
-            th { background: #e2e8f0; }
-            ul { margin-top: 8px; }
+            body { font-family: Arial, sans-serif; padding: 24px; color: #0f172a; }
+            h1 { margin: 0 0 6px; font-size: 22px; }
+            p { margin: 0 0 14px; color: #475569; font-size: 13px; }
+            .cards { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin: 16px 0 22px; }
+            .card { border: 1px solid #cbd5e1; border-radius: 10px; padding: 12px; }
+            .card span { display: block; font-size: 11px; text-transform: uppercase; color: #64748b; }
+            .card strong { display: block; margin-top: 6px; font-size: 20px; }
+            table { width: 100%; border-collapse: collapse; margin-top: 12px; }
+            th, td { border: 1px solid #cbd5e1; padding: 8px 10px; text-align: left; font-size: 12px; }
+            th { background: #f8fafc; }
           </style>
         </head>
         <body>
-          <h1>CSWDO Barangay Population Planning Summary</h1>
-          <div class="meta">
-            <p><strong>Submission:</strong> ${safeTitle}</p>
-            <p><strong>Prepared from analytics dashboard:</strong> ${escapeHtml(new Date().toLocaleDateString())}</p>
-          </div>
+          <h1>${escapeHtml(selectedAnalysis.title)}</h1>
+          <p>CSWDO Lucena City · Academic Year ${escapeHtml(selectedAnalysis.academic_year_name || 'N/A')} · Generated ${escapeHtml(new Date().toLocaleString())}</p>
           <div class="cards">
-            <div class="card"><strong>Total Population</strong><br />${escapeHtml(formatNumber(executiveSummary.total_population || selectedAnalysis.total_population))}</div>
-            <div class="card"><strong>Children 0-17</strong><br />${escapeHtml(formatNumber(executiveSummary.child_population))}</div>
-            <div class="card"><strong>Under Five</strong><br />${escapeHtml(formatNumber(executiveSummary.under_five_population))}</div>
-            <div class="card"><strong>Top Child Concentration</strong><br />${topBarangayLabel} (${escapeHtml(formatNumber(topBarangayCount))})</div>
+            <div class="card"><span>Total Population</span><strong>${escapeHtml(formatNumber(totalPopForModal))}</strong></div>
+            <div class="card"><span>Children (0–17)</span><strong>${escapeHtml(formatNumber(modalChildTotal))}</strong></div>
+            <div class="card"><span>Under Five</span><strong>${escapeHtml(formatNumber(modalUnderFiveTotal))}</strong></div>
+            <div class="card"><span>Barangays</span><strong>${escapeHtml(formatNumber(barangayRows.length))}</strong></div>
           </div>
-          <h2>Planning Highlights</h2>
-          <ul>${highlights}</ul>
-          <h2>Barangay Summary Table</h2>
           <table>
             <thead>
               <tr>
                 <th>Barangay</th>
-                <th>Total Population</th>
-                <th>Children</th>
+                <th>Total Pop.</th>
+                <th>Children (0–17)</th>
                 <th>Under 5</th>
                 <th>School Age</th>
-                <th>Adolescents</th>
                 <th>Priority</th>
               </tr>
             </thead>
@@ -552,65 +546,66 @@ function PopulationDataPage() {
   };
 
   return (
-    <div className="mx-auto max-w-7xl space-y-6">
-      <PopulationAdoptionStatus key={receivedData.map(item => `${item.id}-${item.status}`).join(',')} />
-      <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
-        <div className="grid gap-5 lg:grid-cols-[1fr_320px] lg:items-end">
+    <div className="mx-auto max-w-7xl space-y-5">
+      {/* Clean Page Header */}
+      <section className="lgu-card rounded-2xl border border-slate-200 bg-white px-5 py-5 shadow-sm sm:px-6">
+        <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
           <div>
-            <p className="text-xs font-black uppercase tracking-[0.18em] text-[#0f4b94]">CHO Population Data</p>
-            <h1 className="mt-2 max-w-4xl text-3xl font-bold text-slate-900">Population Data</h1>
-            <p className="mt-3 max-w-3xl text-slate-600">
+            <div className="flex items-center gap-2.5">
+              <p className="text-xs font-bold uppercase tracking-[0.16em] text-[#0f4b94]">CHO Population Data</p>
+              {!isAdmin && (
+                <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-semibold text-slate-600">
+                  View Only
+                </span>
+              )}
+            </div>
+            <h1 className="mt-1 text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">Population Data</h1>
+            <p className="mt-1 text-sm text-slate-500">
               {isAdmin
-                ? 'Review files and manage the current population basis.'
-                : 'View population figures and previous submissions.'}
+                ? 'Manage the approved city population basis and inspect archived history.'
+                : 'Review the approved city population basis and archived submissions.'}
             </p>
-            {!isAdmin ? (
-              <span className="mt-4 inline-flex rounded-full border border-slate-200 bg-white px-3 py-1 text-xs font-black uppercase tracking-wide text-slate-600">
-                View Only
-              </span>
-            ) : null}
           </div>
-          <label className="block">
-            <span className="text-xs font-black uppercase tracking-wide text-slate-500">Academic year</span>
-            <select
-              value={selectedAcademicYear}
-              onChange={(event) => {
-                setSelectedAcademicYear(event.target.value);
-                setSelectedAnalysis(null);
-              }}
-              className="mt-2 w-full rounded-2xl border border-slate-300 bg-white px-4 py-3 text-sm font-bold text-slate-700 outline-none transition focus:border-sky-500 focus:ring-2 focus:ring-sky-100"
-            >
-              {academicYears.map((year) => (
-                <option key={year.id} value={year.id}>
-                  {year.name}{year.is_active ? ' (Active)' : ''}
-                </option>
-              ))}
-            </select>
-            <p className="mt-2 text-xs font-semibold text-slate-500">
-              {selectedAcademicYearRecord?.is_active ? 'Using the active school year.' : 'Viewing historical basis.'}
-            </p>
-          </label>
+          <div className="w-full md:w-64">
+            <label className="block">
+              <span className="text-xs font-semibold text-slate-500">Academic Year</span>
+              <select
+                value={selectedAcademicYear}
+                onChange={(event) => {
+                  setSelectedAcademicYear(event.target.value);
+                  setSelectedAnalysis(null);
+                }}
+                className="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-semibold text-slate-800 outline-none transition focus:border-[#0f4b94] focus:ring-2 focus:ring-blue-100"
+              >
+                {academicYears.map((year) => (
+                  <option key={year.id} value={year.id}>
+                    {year.name}{year.is_active ? ' (Active)' : ''}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
         </div>
       </section>
 
       {loading && (
-        <LoadingState title="Loading population analytics..." message="Fetching received files and barangay summaries." />
+        <LoadingState title="Loading population data..." message="Fetching approved datasets and submission history." />
       )}
 
       {error && (
-        <div className="rounded-xl border border-rose-200 bg-rose-50 p-6 text-rose-700 shadow-sm">
-          <p className="text-lg font-semibold">Population data could not be loaded</p>
+        <div className="rounded-xl border border-rose-200 bg-rose-50 p-5 text-rose-700 shadow-sm">
+          <p className="font-semibold">Population data could not be loaded</p>
           <p className="mt-1 text-sm">{error}</p>
         </div>
       )}
 
       {actionState && (
-        <div className="rounded-xl border border-sky-200 bg-sky-50 p-5 text-sky-800 shadow-sm" role="status" aria-live="polite">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+        <div className="rounded-xl border border-sky-200 bg-sky-50 px-5 py-4 text-sky-900 shadow-sm" role="status" aria-live="polite">
+          <div className="flex items-center gap-3">
             <LoadingSpinner className="h-5 w-5 text-sky-700" />
             <div>
-              <p className="font-black">{actionState.title}</p>
-              <p className="mt-1 text-sm font-semibold text-sky-700">{actionState.message}</p>
+              <p className="text-sm font-bold">{actionState.title}</p>
+              <p className="text-xs text-sky-700">{actionState.message}</p>
             </div>
           </div>
         </div>
@@ -618,90 +613,105 @@ function PopulationDataPage() {
 
       {feedback && !actionState && (
         <div
-          className={`rounded-xl border p-5 shadow-sm ${
+          className={`rounded-xl border px-5 py-4 shadow-sm ${
             feedback.type === 'success'
-              ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
-              : 'border-rose-200 bg-rose-50 text-rose-800'
+              ? 'border-emerald-200 bg-emerald-50 text-emerald-900'
+              : 'border-rose-200 bg-rose-50 text-rose-900'
           }`}
           role={feedback.type === 'success' ? 'status' : 'alert'}
           aria-live="polite"
         >
-          <p className="font-black">{feedback.title}</p>
-          <p className="mt-1 text-sm font-semibold">{feedback.message}</p>
+          <p className="text-sm font-bold">{feedback.title}</p>
+          <p className="mt-0.5 text-xs opacity-90">{feedback.message}</p>
         </div>
       )}
 
       {!loading && !error && (
         <>
+          {/* Compact KPI Strip */}
           <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
-            <StatCard label="Current Basis" value={formatNumber(processedData.length)} tone="green" hint={`${selectedAcademicYearRecord?.name || 'Selected year'} active population file`} />
+            <StatCard
+              label={isViewingActiveYear ? 'Active Basis' : 'Selected Year Basis'}
+              value={activeBasisList.length ? 'Ready' : 'None'}
+              accent="green"
+              hint={selectedAcademicYearRecord?.name || 'Selected academic year'}
+            />
+            <StatCard
+              label="Total Population"
+              value={formatNumber(totals.population)}
+              accent="blue"
+              hint={`${formatNumber(totals.records)} validated records`}
+            />
             {isAdmin ? (
-              <StatCard label="Pending Files" value={formatNumber(pendingData.length)} tone="amber" hint="Awaiting review" />
+              <StatCard
+                label="Pending Approval"
+                value={formatNumber(pendingData.length)}
+                accent="amber"
+                hint="Forwarded by City Planning"
+              />
             ) : (
-              <StatCard label="Access" value="View Only" tone="amber" hint="Monitoring and analytics only" />
+              <StatCard
+                label="Access Level"
+                value="View Only"
+                accent="slate"
+                hint="Managed by CSWDO Admin"
+              />
             )}
-            <StatCard label="Total Population" value={formatNumber(totals.population)} tone="blue" hint="Current basis only" />
-            <StatCard label="Historical Files" value={formatNumber(historyData.length)} tone="rose" hint="Previous submissions" />
+            <StatCard
+              label="Archived Files"
+              value={formatNumber(historyData.length)}
+              accent="slate"
+              hint="Saved in submission history"
+            />
           </div>
 
+          {/* Pending Approval Queue (Admin Only) */}
           {isAdmin && pendingData.length > 0 && (
-            <section className={`rounded-2xl border border-amber-100 bg-white p-6 shadow-sm ${isPendingPopulationFocus ? 'notification-focus-ring' : ''}`}>
-              <div className="flex flex-col gap-2 md:flex-row md:items-end md:justify-between">
+            <section className={`lgu-card rounded-2xl border border-amber-200 bg-white p-5 shadow-sm sm:p-6 ${isPendingPopulationFocus ? 'notification-focus-ring' : ''}`}>
+              <div className="flex items-center justify-between gap-3">
                 <div>
-                  <h2 className="text-xl font-bold text-slate-900">Pending files</h2>
-                  <p className="text-sm text-slate-600">Forwarded by City Planning for approval.</p>
+                  <h2 className="text-lg font-bold text-slate-900">Pending Approval</h2>
+                  <p className="text-xs text-slate-500">Validated by City Planning and awaiting CSWDO Admin decision.</p>
                 </div>
+                <span className="rounded-full bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-800 ring-1 ring-amber-200">
+                  {pendingData.length} waiting
+                </span>
               </div>
 
-              <div className="mt-5 space-y-4">
+              <div className="mt-4 space-y-3">
                 {pendingData.map((data) => (
-                  <div key={data.id} className={`rounded-xl border border-amber-200 bg-amber-50/70 p-5 ${isPendingPopulationFocus ? 'notification-focus-ring' : ''}`}>
+                  <div key={data.id} className="rounded-xl border border-amber-200/80 bg-amber-50/40 p-4">
                     <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-                      <div>
-                        <h3 className="text-lg font-semibold text-slate-900">{data.title}</h3>
-                        <p className="mt-1 text-sm text-slate-600">
-                          Submitted by {data.submitted_by_name || 'Unknown'} for {data.academic_year_name || 'No academic year'} on {new Date(data.submitted_on).toLocaleDateString()}.
+                      <div className="min-w-0">
+                        <h3 className="text-base font-semibold text-slate-900">{data.title}</h3>
+                        <p className="mt-1 text-xs text-slate-600">
+                          {data.academic_year_name || 'No academic year'} · {formatNumber(data.total_records)} records · Submitted {new Date(data.submitted_on).toLocaleDateString()}
                         </p>
-                        <p className="mt-1 text-sm text-slate-600">
-                          {formatNumber(data.total_records)} records{data.description ? ` / ${data.description}` : ''}
-                        </p>
-                        <HistoryNote item={data} />
+                        <LatestHistoryLine item={data} />
                       </div>
-                      <div className="flex flex-wrap gap-3">
-                        <button
-                          onClick={() => handleDownload(data)}
-                          disabled={isActionProcessing}
-                          className="rounded-full border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 transition hover:border-slate-400 hover:bg-slate-50"
-                        >
-                          Download file
-                        </button>
+                      <div className="flex flex-wrap gap-2">
+                        {data.data_file && (
+                          <button
+                            onClick={() => handleDownload(data)}
+                            disabled={isActionProcessing}
+                            className="rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-50"
+                          >
+                            Download
+                          </button>
+                        )}
                         <button
                           onClick={() => handleMarkReceived(data.id)}
                           disabled={isActionProcessing}
-                          className="rounded-full bg-emerald-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:bg-emerald-400"
+                          className="rounded-lg bg-emerald-600 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-emerald-700 disabled:opacity-50"
                         >
-                          {actionState?.key === `${data.id}-receive` ? (
-                            <span className="inline-flex items-center gap-2">
-                              <LoadingSpinner />
-                              Processing...
-                            </span>
-                          ) : (
-                            'Approve and set current basis'
-                          )}
+                          {actionState?.key === `${data.id}-receive` ? 'Applying...' : 'Approve & Set Current'}
                         </button>
                         <button
                           onClick={() => handleRejectPopulationData(data.id)}
                           disabled={isActionProcessing}
-                          className="rounded-full border border-rose-200 bg-white px-4 py-2 text-sm font-semibold text-rose-700 transition hover:border-rose-300 hover:bg-rose-50 disabled:cursor-not-allowed disabled:opacity-60"
+                          className="rounded-lg border border-rose-200 bg-white px-3.5 py-2 text-xs font-semibold text-rose-700 transition hover:bg-rose-50 disabled:opacity-50"
                         >
-                          {actionState?.key === `${data.id}-reject` ? (
-                            <span className="inline-flex items-center gap-2">
-                              <LoadingSpinner />
-                              Rejecting...
-                            </span>
-                          ) : (
-                            'Reject'
-                          )}
+                          {actionState?.key === `${data.id}-reject` ? 'Rejecting...' : 'Reject'}
                         </button>
                       </div>
                     </div>
@@ -711,498 +721,398 @@ function PopulationDataPage() {
             </section>
           )}
 
-          <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-            <div className="flex flex-col gap-2 md:flex-row md:items-end md:justify-between">
+          {/* Active / Selected Year Population Basis */}
+          <section className="lgu-card rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
+            <div className="flex items-center justify-between gap-3">
               <div>
-                <h2 className="text-xl font-bold text-slate-900">Current population basis</h2>
-                <p className="text-sm text-slate-600">Approved CHO data used for planning.</p>
+                <h2 className="text-lg font-bold text-slate-900">
+                  {isViewingActiveYear ? 'Current Population Basis' : `Population Basis (${selectedAcademicYearRecord?.name || 'Historical'})`}
+                </h2>
+                <p className="text-xs text-slate-500">
+                  {isViewingActiveYear
+                    ? 'Official approved CHO dataset driving citywide planning, maps, and gap analysis.'
+                    : 'Archived historical population basis for the selected school year.'}
+                </p>
               </div>
             </div>
 
-            <div className="mt-5 space-y-4">
-              {processedData.map((data) => (
-                <div key={data.id} className="rounded-xl border border-slate-200 bg-slate-50/60 p-5">
-                  <div className="flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
-                    <div>
-                      <h3 className="text-lg font-semibold text-slate-900">{data.title}</h3>
-                      <p className="mt-1 text-sm text-slate-600">
-                        Population: {formatNumber(data.total_population)} | Records: {formatNumber(data.total_records)} | Sources:{' '}
-                        {formatNumber(data.data_sources)}
-                      </p>
-                      <p className="mt-1 text-sm text-slate-600">
-                        Received by CSWDO: {data.received_by_cswdo_on ? new Date(data.received_by_cswdo_on).toLocaleDateString() : 'Pending'}
-                      </p>
-                      <HistoryNote item={data} />
-                    </div>
-                    <div className="flex flex-wrap gap-3">
-                      <button
-                        onClick={() => handleDownload(data)}
-                        disabled={isActionProcessing}
-                        className="rounded-full border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 transition hover:border-slate-400 hover:bg-slate-50"
-                      >
-                        Download file
-                      </button>
-                      <button
-                        onClick={() => setSelectedAnalysis(data)}
-                        disabled={isActionProcessing}
-                        className="rounded-full bg-sky-700 px-4 py-2 text-sm font-semibold text-white transition hover:bg-sky-800"
-                      >
-                        View analytics
-                      </button>
-                      {isAdmin ? (
-                        <button
-                          onClick={() => handleArchivePopulationBasis(data.id)}
-                          disabled={isActionProcessing}
-                          className="rounded-full border border-rose-200 bg-white px-4 py-2 text-sm font-semibold text-rose-700 transition hover:border-rose-300 hover:bg-rose-50 disabled:cursor-not-allowed disabled:opacity-60"
-                        >
-                          {actionState?.key === `${data.id}-archive` ? (
-                            <span className="inline-flex items-center gap-2">
-                              <LoadingSpinner />
-                              Processing...
-                            </span>
-                          ) : (
-                            'Mark outdated'
+            <div className="mt-4 space-y-3">
+              {activeBasisList.map((data) => {
+                const badge = statusBadgeMeta(data.status);
+                return (
+                  <div key={data.id} className="rounded-xl border border-slate-200 bg-slate-50/60 p-4 sm:p-5">
+                    <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <h3 className="text-base font-bold text-slate-900">{data.title}</h3>
+                          <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${badge.cls}`}>
+                            {badge.label}
+                          </span>
+                        </div>
+                        <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-600">
+                          <span><strong className="text-slate-800">{formatNumber(data.total_population)}</strong> population</span>
+                          <span><strong className="text-slate-800">{formatNumber(data.total_records)}</strong> records</span>
+                          <span><strong className="text-slate-800">{formatNumber(data.data_sources || 33)}</strong> barangays</span>
+                          {data.received_by_cswdo_on && (
+                            <span>Approved {new Date(data.received_by_cswdo_on).toLocaleDateString()}</span>
                           )}
+                        </div>
+                        <LatestHistoryLine item={data} />
+                      </div>
+
+                      <div className="flex flex-wrap gap-2">
+                        <button
+                          onClick={() => openAnalytics(data, 'overview')}
+                          disabled={isActionProcessing}
+                          className="rounded-lg bg-[#0f4b94] px-4 py-2 text-xs font-semibold text-white transition hover:bg-blue-900"
+                        >
+                          View Analytics
                         </button>
-                      ) : null}
+                        {data.data_file && (
+                          <button
+                            onClick={() => handleDownload(data)}
+                            disabled={isActionProcessing}
+                            className="rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-50"
+                          >
+                            Download
+                          </button>
+                        )}
+                        {isAdmin && data.status === 'current_basis' && (
+                          <button
+                            onClick={() => handleArchivePopulationBasis(data.id)}
+                            disabled={isActionProcessing}
+                            className="rounded-lg border border-rose-200 bg-white px-3.5 py-2 text-xs font-semibold text-rose-700 transition hover:bg-rose-50 disabled:opacity-50"
+                          >
+                            {actionState?.key === `${data.id}-archive` ? 'Archiving...' : 'Mark Outdated'}
+                          </button>
+                        )}
+                      </div>
                     </div>
                   </div>
-                </div>
-              ))}
+                );
+              })}
 
-              {processedData.length === 0 && (
-                <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-8 text-center">
-                  <p className="text-lg font-semibold text-slate-700">No current population basis yet</p>
-                  <p className="mt-2 text-sm text-slate-500">No approved file for {selectedAcademicYearRecord?.name || 'this academic year'}.</p>
+              {activeBasisList.length === 0 && (
+                <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50/70 px-6 py-8 text-center">
+                  <p className="text-sm font-semibold text-slate-700">No population basis for {selectedAcademicYearRecord?.name || 'this school year'}</p>
+                  <p className="mt-1 text-xs text-slate-500">Approve a forwarded CHO submission or switch academic years above.</p>
                 </div>
               )}
             </div>
           </section>
 
-          <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-            <div className="flex flex-col gap-2 md:flex-row md:items-end md:justify-between">
+          {/* Compact Collapsible CDC Adoption Tracker */}
+          <PopulationAdoptionStatus key={receivedData.map((item) => `${item.id}-${item.status}`).join(',')} />
+
+          {/* Clean Submission History */}
+          <section className="lgu-card rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
+            <div className="flex items-center justify-between gap-3">
               <div>
-                <h2 className="text-xl font-bold text-slate-900">Submission history</h2>
-                <p className="text-sm text-slate-600">Previous files, kept separately from the current basis.</p>
+                <h2 className="text-lg font-bold text-slate-900">Submission History</h2>
+                <p className="text-xs text-slate-500">Archived and previous population datasets preserved for audit and multi-year comparison.</p>
               </div>
-              <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-bold text-slate-600">{historyData.length} file{historyData.length === 1 ? '' : 's'}</span>
+              <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-600">
+                {historyData.length} {historyData.length === 1 ? 'file' : 'files'}
+              </span>
             </div>
-            <div className="mt-5 space-y-3">
-              {historyData.slice(0, historyLimit).map((data) => (
-                <div key={data.id} className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3">
-                  <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-                    <div>
-                      <p className="font-bold text-slate-900">{data.title}</p>
-                      <p className="mt-1 text-xs font-semibold text-slate-500">
-                        {data.academic_year_name || 'No academic year'} | {(data.status || '').replaceAll('_', ' ')} | {formatNumber(data.total_records)} records
+
+            <div className="mt-4 divide-y divide-slate-100 rounded-xl border border-slate-200">
+              {historyData.slice(0, historyLimit).map((data) => {
+                const badge = statusBadgeMeta(data.status);
+                return (
+                  <div key={data.id} className="flex flex-col gap-3 px-4 py-3.5 transition hover:bg-slate-50/70 md:flex-row md:items-center md:justify-between">
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <p className="text-sm font-semibold text-slate-900">{data.title}</p>
+                        <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${badge.cls}`}>
+                          {badge.label}
+                        </span>
+                      </div>
+                      <p className="mt-1 text-xs text-slate-500">
+                        AY {data.academic_year_name || 'N/A'} · {formatNumber(data.total_population || data.total_records)} records
+                        {data.received_by_cswdo_on ? ` · Approved ${new Date(data.received_by_cswdo_on).toLocaleDateString()}` : ''}
                       </p>
-                      <HistoryNote item={data} />
+                      <LatestHistoryLine item={data} />
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setSelectedAcademicYear(String(data.academic_year || ''));
-                        setSelectedAnalysis(data);
-                      }}
-                      className="w-fit rounded-full border border-slate-300 bg-white px-4 py-2 text-xs font-bold text-slate-700 transition hover:bg-slate-100"
-                    >
-                      View history
-                    </button>
+                    <div className="flex shrink-0 items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => openAnalytics(data, 'overview')}
+                        className="rounded-lg border border-slate-300 bg-white px-3.5 py-1.5 text-xs font-semibold text-slate-700 transition hover:border-[#0f4b94] hover:text-[#0f4b94]"
+                      >
+                        View History
+                      </button>
+                    </div>
                   </div>
-                </div>
-              ))}
-              {historyData.length > historyLimit && <button type="button" onClick={() => setHistoryLimit(historyLimit + 8)} className="lgu-button-secondary">Show more submissions</button>}
-              {!historyData.length ? (
-                <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-6 text-center text-sm font-semibold text-slate-500">
+                );
+              })}
+
+              {!historyData.length && (
+                <div className="px-6 py-8 text-center text-sm text-slate-500">
                   No historical population submissions yet.
                 </div>
-              ) : null}
+              )}
             </div>
+
+            {historyData.length > historyLimit && (
+              <div className="mt-3 text-center">
+                <button
+                  type="button"
+                  onClick={() => setHistoryLimit(historyLimit + 8)}
+                  className="text-xs font-semibold text-[#0f4b94] hover:underline"
+                >
+                  Show more submissions
+                </button>
+              </div>
+            )}
           </section>
         </>
       )}
 
+      {/* Clean Tabbed Population Analytics Modal */}
       {selectedAnalysis && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4">
-          <div className="max-h-[94vh] w-full max-w-7xl overflow-y-auto rounded-2xl bg-white shadow-2xl">
-            <div className="border-b border-slate-200 bg-slate-50 p-6">
-              <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
-                <div>
-                  <p className="text-sm font-semibold uppercase tracking-[0.22em] text-sky-700">Population analytics</p>
-                  <h2 className="mt-2 text-3xl font-bold text-slate-900">{selectedAnalysis.title}</h2>
-                  <p className="mt-2 max-w-3xl text-sm text-slate-600">
-                    {selectedAnalysis.academic_year_name || 'Reporting year not recorded'} / CHO data
-                  </p>
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-3 backdrop-blur-xs sm:p-5"
+          onClick={(e) => { if (e.target === e.currentTarget) setSelectedAnalysis(null); }}
+        >
+          <div className="lgu-card flex max-h-[92vh] w-full max-w-6xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl">
+            {/* Sticky Modal Header */}
+            <div className="border-b border-slate-200 bg-slate-50/90 px-5 py-4 sm:px-6">
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-[11px] font-bold uppercase tracking-[0.16em] text-[#0f4b94]">Population Analytics</span>
+                    <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${statusBadgeMeta(selectedAnalysis.status).cls}`}>
+                      {statusBadgeMeta(selectedAnalysis.status).label}
+                    </span>
+                  </div>
+                  <h2 className="mt-1 truncate text-xl font-bold text-slate-900">{selectedAnalysis.title}</h2>
+                  <p className="text-xs text-slate-500">Academic Year {selectedAnalysis.academic_year_name || 'N/A'} · Validated CHO Dataset</p>
                 </div>
-                <div className="flex flex-wrap gap-3">
+
+                <div className="flex flex-wrap items-center gap-2">
                   <button
                     onClick={handleExportBarangayCsv}
-                    className="rounded-full border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
+                    className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-50"
                   >
                     Export CSV
                   </button>
                   <button
                     onClick={handlePrintSummary}
-                    className="rounded-full bg-slate-900 px-4 py-2 text-sm font-semibold text-white transition hover:bg-slate-800"
+                    className="rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-slate-800"
                   >
-                    Print summary
+                    Print
                   </button>
                   <button
                     onClick={() => setSelectedAnalysis(null)}
-                    className="rounded-full border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
+                    aria-label="Close analytics modal"
+                    className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-600 transition hover:bg-slate-100"
                   >
-                    Close dashboard
+                    Close
                   </button>
                 </div>
               </div>
+
+              {/* Modal Tabs */}
+              <div className="mt-4 flex gap-2 border-t border-slate-200/70 pt-3">
+                {[
+                  { id: 'overview', label: 'Overview & Charts' },
+                  { id: 'barangays', label: `Barangay Breakdown (${barangayRows.length})` },
+                ].map((tab) => (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setModalTab(tab.id)}
+                    className={`rounded-lg px-3.5 py-1.5 text-xs font-semibold transition ${
+                      modalTab === tab.id
+                        ? 'bg-[#0f4b94] text-white shadow-xs'
+                        : 'bg-white text-slate-600 ring-1 ring-slate-200 hover:bg-slate-100'
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
+              </div>
             </div>
 
-            <div className="space-y-8 p-6">
+            {/* Modal Body */}
+            <div className="flex-1 space-y-5 overflow-y-auto p-5 sm:p-6">
               {analysis.error && (
-                <div className="rounded-xl border border-amber-200 bg-amber-50 p-5 text-amber-800">
-                  <p className="font-semibold">Analytics note</p>
-                  <p className="mt-1 text-sm">{analysis.error}</p>
+                <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-800">
+                  <strong>Note:</strong> {analysis.error}
                 </div>
               )}
 
-              <section className="grid grid-cols-2 gap-4 xl:grid-cols-4">
-                <StatCard label="Total Population" value={formatNumber(executiveSummary.total_population || selectedAnalysis.total_population)} tone="blue" />
-                <StatCard label="Children 0-17" value={formatNumber(executiveSummary.child_population)} tone="green" hint={formatPercent(executiveSummary.child_population_percentage)} />
-                <StatCard label="Under Five" value={formatNumber(executiveSummary.under_five_population)} tone="amber" />
-                <StatCard
-                  label="Data Quality"
-                  value={formatPercent(analysis.data_quality_score)}
-                  tone="rose"
-                  hint={`Dependency ratio: ${formatPercent(analysis.dependency_ratio)}`}
-                />
+              {/* 4 Clean KPI Cards */}
+              <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+                <StatCard label="Total Population" value={formatNumber(totalPopForModal)} accent="blue" />
+                <StatCard label="Children (0–17)" value={formatNumber(modalChildTotal)} accent="green" />
+                <StatCard label="Under Five (0–4)" value={formatNumber(modalUnderFiveTotal)} accent="amber" />
+                <StatCard label="Barangays Covered" value={formatNumber(barangayRows.length)} accent="slate" />
               </section>
 
-              {(analysis.planning_highlights || []).length > 0 && (
-                <section className="rounded-xl border border-sky-100 bg-sky-50/70 p-6">
-                  <h3 className="text-xl font-bold text-slate-900">Planning highlights</h3>
-                  <div className="mt-4 grid gap-3 md:grid-cols-2">
-                    {analysis.planning_highlights.map((item, index) => (
-                      <div key={index} className="rounded-xl border border-sky-100 bg-white p-4 text-sm text-slate-700 shadow-sm">
-                        {item}
+              {modalTab === 'overview' ? (
+                <>
+                  {/* Charts Side-by-Side */}
+                  <section className="grid gap-5 lg:grid-cols-2">
+                    <div className="rounded-xl border border-slate-200 bg-white p-5">
+                      <div className="flex items-center justify-between">
+                        <h3 className="text-sm font-bold text-slate-900">Top Barangays by Child Population</h3>
+                        <span className="text-xs text-slate-400">Top {topChartBarangays.length}</span>
                       </div>
-                    ))}
-                  </div>
-                </section>
-              )}
+                      <div className="mt-4 h-[270px]">
+                        {topChartBarangays.length > 0 ? (
+                          <Bar data={barangayChildrenChartData} options={barChartOptions} />
+                        ) : (
+                          <div className="flex h-full items-center justify-center text-xs text-slate-500">No barangay chart data available.</div>
+                        )}
+                      </div>
+                    </div>
 
-              <section className="grid gap-6 xl:grid-cols-2">
-                <div className="rounded-xl border border-slate-200 bg-white p-6">
-                  <div className="flex items-center justify-between">
-                    <h3 className="text-xl font-bold text-slate-900">Children by barangay</h3>
-                    <span className="text-sm text-slate-500">Top {topBarangays.length} barangays</span>
-                  </div>
-                  <div className="mt-5 h-[320px]">
-                    {topBarangays.length > 0 ? (
-                      <Bar data={barangayChildrenChartData} options={barChartOptions} />
-                    ) : (
-                      <div className="flex h-full items-center justify-center text-sm text-slate-500">No barangay chart data available.</div>
-                    )}
-                  </div>
-                </div>
+                    <div className="rounded-xl border border-slate-200 bg-white p-5">
+                      <div className="flex items-center justify-between">
+                        <h3 className="text-sm font-bold text-slate-900">Age Group Distribution</h3>
+                        <span className="text-xs text-slate-400">Click slice for details</span>
+                      </div>
+                      <div className="mt-4 h-[270px]">
+                        {ageRows.length > 0 ? (
+                          <Doughnut data={ageChartData} options={doughnutOptions} />
+                        ) : (
+                          <div className="flex h-full items-center justify-center text-xs text-slate-500">No age distribution data available.</div>
+                        )}
+                      </div>
+                    </div>
+                  </section>
 
-                <div className="rounded-xl border border-slate-200 bg-white p-6">
-                  <div className="flex items-center justify-between">
-                    <h3 className="text-xl font-bold text-slate-900">Population age profile</h3>
-                    <span className="text-sm text-slate-500">Submission distribution</span>
-                  </div>
-                  <div className="mt-5 h-[320px]">
-                    {ageRows.length > 0 ? (
-                      <Doughnut data={ageChartData} options={doughnutOptions} />
-                    ) : (
-                      <div className="flex h-full items-center justify-center text-sm text-slate-500">No age distribution data available.</div>
-                    )}
-                  </div>
-                </div>
-              </section>
-              <ChartInsightModal insight={activeChartInsight} onClose={() => setActiveChartInsight(null)} />
+                  {/* Clean 2-Column Summary */}
+                  <section className="grid gap-5 lg:grid-cols-2">
+                    <div className="rounded-xl border border-slate-200 bg-white p-5">
+                      <div className="flex items-center justify-between">
+                        <h3 className="text-sm font-bold text-slate-900">Highest Early Childhood (Under 5)</h3>
+                        <button
+                          type="button"
+                          onClick={() => setModalTab('barangays')}
+                          className="text-xs font-semibold text-[#0f4b94] hover:underline"
+                        >
+                          View all &rarr;
+                        </button>
+                      </div>
+                      <div className="mt-3 divide-y divide-slate-100">
+                        {topUnderFiveBarangays.map(([barangay, data], index) => (
+                          <div key={barangay} className="flex items-center justify-between py-2.5 text-sm">
+                            <div className="flex items-center gap-2.5">
+                              <span className="flex h-6 w-6 items-center justify-center rounded-full bg-slate-100 text-xs font-bold text-slate-600">
+                                {index + 1}
+                              </span>
+                              <span className="font-medium text-slate-800">{barangay}</span>
+                            </div>
+                            <div className="flex items-center gap-2.5">
+                              <span className="font-bold tabular-nums text-amber-700">{formatNumber(data.under_five_total)}</span>
+                              <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase ${priorityBadgeClass(data.planning_priority)}`}>
+                                {data.planning_priority || 'standard'}
+                              </span>
+                            </div>
+                          </div>
+                        ))}
+                        {!topUnderFiveBarangays.length && (
+                          <p className="py-4 text-center text-xs text-slate-500">No barangay figures available.</p>
+                        )}
+                      </div>
+                    </div>
 
-              <section className="rounded-xl border border-slate-200 bg-white p-6">
-                <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
-                  <div>
-                    <h3 className="text-xl font-bold text-slate-900">Find a barangay</h3>
-                    <p className="mt-1 text-sm text-slate-600">Search by name or priority.</p>
-                  </div>
-                  <div className="grid gap-3 sm:grid-cols-2">
-                    <label className="block">
-                      <span className="mb-2 block text-xs font-semibold uppercase tracking-[0.18em] text-slate-500">Search Barangay</span>
+                    <div className="rounded-xl border border-slate-200 bg-white p-5">
+                      <h3 className="text-sm font-bold text-slate-900">Age Bracket Breakdown</h3>
+                      <div className="mt-3 space-y-3">
+                        {ageRows.map(([key, data]) => (
+                          <div key={key}>
+                            <div className="flex items-center justify-between text-xs">
+                              <span className="font-medium text-slate-700">{ageLabels[key] || `Age ${key}`}</span>
+                              <span className="tabular-nums text-slate-500">
+                                <strong className="text-slate-800">{formatNumber(data.count)}</strong> ({formatPercent(data.percentage)})
+                              </span>
+                            </div>
+                            <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-slate-100">
+                              <div className="h-full rounded-full bg-[#0f4b94]" style={{ width: `${Math.min(Number(data.percentage || 0), 100)}%` }} />
+                            </div>
+                          </div>
+                        ))}
+                        {!ageRows.length && (
+                          <p className="py-4 text-center text-xs text-slate-500">No age breakdown available.</p>
+                        )}
+                      </div>
+                    </div>
+                  </section>
+                </>
+              ) : (
+                /* Clean Barangay Breakdown Table */
+                <section className="rounded-xl border border-slate-200 bg-white p-5">
+                  <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                    <div>
+                      <h3 className="text-sm font-bold text-slate-900">Barangay Planning Summary</h3>
+                      <p className="text-xs text-slate-500">Showing {filteredBarangayRows.length} of {barangayRows.length} barangays</p>
+                    </div>
+                    <div className="flex flex-wrap gap-2">
                       <input
                         type="text"
                         value={barangaySearch}
                         onChange={(event) => setBarangaySearch(event.target.value)}
-                        placeholder="Type barangay name"
-                        className="w-full rounded-2xl border border-slate-300 px-4 py-3 text-sm text-slate-700 outline-none transition focus:border-sky-500 focus:ring-2 focus:ring-sky-100"
+                        placeholder="Search barangay..."
+                        className="w-48 rounded-lg border border-slate-300 px-3 py-1.5 text-xs text-slate-700 outline-none focus:border-[#0f4b94]"
                       />
-                    </label>
-                    <label className="block">
-                      <span className="mb-2 block text-xs font-semibold uppercase tracking-[0.18em] text-slate-500">Priority Filter</span>
                       <select
                         value={priorityFilter}
                         onChange={(event) => setPriorityFilter(event.target.value)}
-                        className="w-full rounded-2xl border border-slate-300 px-4 py-3 text-sm text-slate-700 outline-none transition focus:border-sky-500 focus:ring-2 focus:ring-sky-100"
+                        className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 outline-none focus:border-[#0f4b94]"
                       >
                         <option value="all">All priorities</option>
                         <option value="high">High priority</option>
                         <option value="medium">Medium priority</option>
-                        <option value="standard">Standard priority</option>
+                        <option value="standard">Standard</option>
                       </select>
-                    </label>
+                    </div>
                   </div>
-                </div>
-                <div className="mt-4 grid gap-4 md:grid-cols-3">
-                  <StatCard label="Visible Barangays" value={formatNumber(filteredBarangayRows.length)} tone="blue" hint="Barangays currently shown in the summary below" />
-                  <StatCard
-                    label="High Priority"
-                    value={formatNumber(filteredBarangayRows.filter(([, data]) => data.planning_priority === 'high').length)}
-                    tone="rose"
-                    hint="Barangays needing the strongest planning attention"
-                  />
-                  <StatCard
-                    label="Children Covered"
-                    value={formatNumber(filteredBarangayRows.reduce((sum, [, data]) => sum + (data.children_total || 0), 0))}
-                    tone="green"
-                    hint="Combined child population across filtered barangays"
-                  />
-                </div>
-              </section>
 
-              <section className="grid gap-6 xl:grid-cols-[1.35fr_0.95fr]">
-                <div className="rounded-xl border border-slate-200 bg-white p-6">
-                  <div className="flex items-center justify-between">
-                    <h3 className="text-xl font-bold text-slate-900">Barangay planning summary</h3>
-                    <span className="text-sm text-slate-500">{filteredBarangayRows.length} barangays</span>
-                  </div>
-                  <div className="mt-5 overflow-x-auto">
+                  <div className="mt-4 overflow-x-auto">
                     <table className="min-w-full text-sm">
-                      <thead className="bg-slate-100 text-left text-slate-600">
+                      <thead className="border-b border-slate-200 bg-slate-50 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
                         <tr>
-                          <th className="rounded-l-2xl px-4 py-3 font-semibold">Barangay</th>
-                          <th className="px-4 py-3 font-semibold">Total Pop.</th>
-                          <th className="px-4 py-3 font-semibold">Children</th>
-                          <th className="px-4 py-3 font-semibold">Under 5</th>
-                          <th className="px-4 py-3 font-semibold">School Age</th>
-                          <th className="px-4 py-3 font-semibold">Adolescents</th>
-                          <th className="px-4 py-3 font-semibold">Vulnerable</th>
-                          <th className="rounded-r-2xl px-4 py-3 font-semibold">Priority</th>
+                          <th className="px-4 py-2.5">Barangay</th>
+                          <th className="px-4 py-2.5 text-right">Total Pop.</th>
+                          <th className="px-4 py-2.5 text-right">Children (0–17)</th>
+                          <th className="px-4 py-2.5 text-right">Under 5</th>
+                          <th className="px-4 py-2.5 text-right">School Age</th>
+                          <th className="px-4 py-2.5 text-right">Priority</th>
                         </tr>
                       </thead>
-                      <tbody>
+                      <tbody className="divide-y divide-slate-100">
                         {filteredBarangayRows.map(([barangay, data]) => (
-                          <tr key={barangay} className="border-b border-slate-100 last:border-b-0">
-                            <td className="px-4 py-3 font-semibold text-slate-800">{barangay}</td>
-                            <td className="px-4 py-3">{formatNumber(data.count)}</td>
-                            <td className="px-4 py-3">{formatNumber(data.children_total)}</td>
-                            <td className="px-4 py-3">{formatNumber(data.under_five_total)}</td>
-                            <td className="px-4 py-3">{formatNumber(data.school_age_total)}</td>
-                            <td className="px-4 py-3">{formatNumber(data.adolescent_total)}</td>
-                            <td className="px-4 py-3">
-                              {formatNumber((data.low_income_families || 0) + (data.persons_with_disability || 0) + (data.single_parent_households || 0))}
-                            </td>
-                            <td className="px-4 py-3">
-                              <span
-                                className={`rounded-full px-3 py-1 text-xs font-semibold uppercase ${
-                                  data.planning_priority === 'high'
-                                    ? 'bg-rose-100 text-rose-700'
-                                    : data.planning_priority === 'medium'
-                                    ? 'bg-amber-100 text-amber-700'
-                                    : 'bg-emerald-100 text-emerald-700'
-                                }`}
-                              >
-                                {data.planning_priority}
+                          <tr key={barangay} className="hover:bg-slate-50/70">
+                            <td className="px-4 py-2.5 font-medium text-slate-800">{barangay}</td>
+                            <td className="px-4 py-2.5 text-right tabular-nums text-slate-700">{formatNumber(data.count)}</td>
+                            <td className="px-4 py-2.5 text-right tabular-nums text-slate-700">{formatNumber(data.children_total)}</td>
+                            <td className="px-4 py-2.5 text-right font-semibold tabular-nums text-amber-700">{formatNumber(data.under_five_total)}</td>
+                            <td className="px-4 py-2.5 text-right tabular-nums text-slate-600">{formatNumber(data.school_age_total)}</td>
+                            <td className="px-4 py-2.5 text-right">
+                              <span className={`inline-block rounded-full px-2.5 py-0.5 text-[11px] font-semibold uppercase ${priorityBadgeClass(data.planning_priority)}`}>
+                                {data.planning_priority || 'standard'}
                               </span>
                             </td>
                           </tr>
                         ))}
                         {filteredBarangayRows.length === 0 && (
                           <tr>
-                            <td colSpan="8" className="px-4 py-6 text-center text-slate-500">
-                              No barangays match the current filter.
+                            <td colSpan="6" className="px-4 py-8 text-center text-xs text-slate-500">
+                              No barangays match the current search or priority filter.
                             </td>
                           </tr>
                         )}
                       </tbody>
                     </table>
                   </div>
-                </div>
+                </section>
+              )}
 
-                <div className="space-y-6">
-                  <section className="rounded-xl border border-slate-200 bg-white p-6">
-                    <h3 className="text-xl font-bold text-slate-900">Priority barangay rankings</h3>
-                    <div className="mt-4 grid gap-4 xl:grid-cols-3">
-                      <div className="rounded-[20px] border border-slate-100 bg-slate-50 p-4">
-                        <p className="text-sm font-semibold uppercase tracking-[0.18em] text-sky-700">Highest Child Population</p>
-                        <div className="mt-3 space-y-3">
-                          {topChildrenBarangays.map(([barangay, data], index) => (
-                            <div key={barangay} className="flex items-center justify-between rounded-2xl bg-white px-3 py-3">
-                              <div>
-                                <p className="text-sm font-semibold text-slate-800">{index + 1}. {barangay}</p>
-                                <p className="text-xs text-slate-500">Children 0-17</p>
-                              </div>
-                              <p className="text-base font-bold text-sky-700">{formatNumber(data.children_total)}</p>
-                            </div>
-                          ))}
-                        </div>
-                      </div>
-                      <div className="rounded-[20px] border border-slate-100 bg-slate-50 p-4">
-                        <p className="text-sm font-semibold uppercase tracking-[0.18em] text-amber-700">Highest Under-Five Need</p>
-                        <div className="mt-3 space-y-3">
-                          {highestUnderFiveBarangays.map(([barangay, data], index) => (
-                            <div key={barangay} className="flex items-center justify-between rounded-2xl bg-white px-3 py-3">
-                              <div>
-                                <p className="text-sm font-semibold text-slate-800">{index + 1}. {barangay}</p>
-                                <p className="text-xs text-slate-500">Under five</p>
-                              </div>
-                              <p className="text-base font-bold text-amber-700">{formatNumber(data.under_five_total)}</p>
-                            </div>
-                          ))}
-                        </div>
-                      </div>
-                      <div className="rounded-[20px] border border-slate-100 bg-slate-50 p-4">
-                        <p className="text-sm font-semibold uppercase tracking-[0.18em] text-rose-700">Highest Vulnerability Load</p>
-                        <div className="mt-3 space-y-3">
-                          {highestVulnerabilityBarangays.map(([barangay, data], index) => (
-                            <div key={barangay} className="flex items-center justify-between rounded-2xl bg-white px-3 py-3">
-                              <div>
-                                <p className="text-sm font-semibold text-slate-800">{index + 1}. {barangay}</p>
-                                <p className="text-xs text-slate-500">Low income + PWD + single parent</p>
-                              </div>
-                              <p className="text-base font-bold text-rose-700">
-                                {formatNumber((data.low_income_families || 0) + (data.persons_with_disability || 0) + (data.single_parent_households || 0))}
-                              </p>
-                            </div>
-                          ))}
-                        </div>
-                      </div>
-                    </div>
-                  </section>
-
-                  <section className="rounded-xl border border-slate-200 bg-white p-6">
-                    <h3 className="text-xl font-bold text-slate-900">Executive planning brief</h3>
-                    <div className="mt-4 grid gap-4 md:grid-cols-2">
-                      <div className="rounded-xl border border-slate-100 bg-slate-50 p-4">
-                        <p className="text-xs font-semibold uppercase tracking-[0.2em] text-slate-500">Primary Target Area</p>
-                        <p className="mt-2 text-xl font-bold text-slate-900">
-                          {topChildrenBarangays[0]?.[0] || 'No target identified'}
-                        </p>
-                        <p className="mt-2 text-sm text-slate-600">
-                          This barangay currently has the largest child population in the filtered view and should be considered first for program capacity review.
-                        </p>
-                      </div>
-                      <div className="rounded-xl border border-slate-100 bg-slate-50 p-4">
-                        <p className="text-xs font-semibold uppercase tracking-[0.2em] text-slate-500">Early Childhood Focus</p>
-                        <p className="mt-2 text-xl font-bold text-slate-900">
-                          {highestUnderFiveBarangays[0]?.[0] || 'No target identified'}
-                        </p>
-                        <p className="mt-2 text-sm text-slate-600">
-                          Use this barangay for daycare, feeding, and early-childhood scheduling if CSWDO needs to phase implementation.
-                        </p>
-                      </div>
-                    </div>
-                    <div className="mt-4 rounded-xl border border-emerald-100 bg-emerald-50 p-4 text-sm text-emerald-900">
-                      Recommended use: review the ranking cards first, apply a priority filter, then export the filtered table for your planning meeting or program proposal.
-                    </div>
-                  </section>
-
-                  <section className="rounded-xl border border-slate-200 bg-white p-6">
-                    <h3 className="text-xl font-bold text-slate-900">Age distribution</h3>
-                    <div className="mt-4 space-y-3">
-                      {ageRows.map(([key, data]) => (
-                        <div key={key} className="rounded-xl border border-slate-100 bg-slate-50 p-4">
-                          <div className="flex items-center justify-between">
-                            <p className="font-semibold text-slate-800">{ageLabels[key] || key}</p>
-                            <p className="text-sm text-slate-600">{formatNumber(data.count)} people</p>
-                          </div>
-                          <div className="mt-2 h-2 overflow-hidden rounded-full bg-slate-200">
-                            <div className="h-full rounded-full bg-sky-600" style={{ width: `${Math.min(Number(data.percentage || 0), 100)}%` }} />
-                          </div>
-                          <p className="mt-2 text-xs text-slate-500">
-                            {formatPercent(data.percentage)} of total population. {data.program_relevance}
-                          </p>
-                        </div>
-                      ))}
-                    </div>
-                  </section>
-
-                  <section className="rounded-xl border border-slate-200 bg-white p-6">
-                    <h3 className="text-xl font-bold text-slate-900">Resource outlook</h3>
-                    <div className="mt-4 space-y-3 text-sm text-slate-700">
-                      <div className="rounded-xl border border-slate-100 bg-slate-50 p-4">
-                        <p className="font-semibold text-slate-800">Required staff</p>
-                        <p className="mt-2 text-2xl font-bold text-sky-700">{formatNumber(staffing.total_staff_required)}</p>
-                        <p className="mt-1 text-slate-500">Staff-to-population ratio: {formatNumber(staffing.staff_to_population_ratio)} per 1,000 residents</p>
-                      </div>
-                      <div className="rounded-xl border border-slate-100 bg-slate-50 p-4">
-                        <p className="font-semibold text-slate-800">Facility demand</p>
-                        <p className="mt-2 text-2xl font-bold text-emerald-700">{formatNumber(facilities.daycare_centers)}</p>
-                        <p className="mt-1 text-slate-500">Estimated daycare or CDC service points needed for the selected academic year population.</p>
-                      </div>
-                    </div>
-                  </section>
-                </div>
-              </section>
-
-              <section className="grid gap-6 xl:grid-cols-2">
-                <div className="rounded-xl border border-slate-200 bg-white p-6">
-                  <h3 className="text-xl font-bold text-slate-900">Recommended interventions</h3>
-                  <div className="mt-4 space-y-3">
-                    {interventions.length > 0 ? (
-                      interventions.map((item, index) => (
-                        <div key={index} className="rounded-xl border border-slate-100 bg-slate-50 p-4">
-                          <div className="flex items-start justify-between gap-3">
-                            <div>
-                              <p className="font-semibold text-slate-800">{item.intervention}</p>
-                              <p className="mt-1 text-sm text-slate-600">Target population: {formatNumber(item.target_population)}</p>
-                            </div>
-                            <span
-                              className={`rounded-full px-3 py-1 text-xs font-semibold uppercase ${
-                                item.urgency === 'high' ? 'bg-rose-100 text-rose-700' : 'bg-amber-100 text-amber-700'
-                              }`}
-                            >
-                              {item.urgency}
-                            </span>
-                          </div>
-                        </div>
-                      ))
-                    ) : (
-                      <p className="text-sm text-slate-500">No intervention priorities were generated for this dataset.</p>
-                    )}
-                  </div>
-                </div>
-
-                <div className="rounded-xl border border-slate-200 bg-white p-6">
-                  <h3 className="text-xl font-bold text-slate-900">Policy and program directions</h3>
-                  <div className="mt-4 space-y-4 text-sm text-slate-700">
-                    <div>
-                      <p className="font-semibold text-slate-800">Immediate actions</p>
-                      <div className="mt-2 space-y-2">
-                        {(policyRecommendations.immediate_actions || []).map((item, index) => (
-                          <div key={index} className="rounded-[16px] bg-slate-50 px-4 py-3">{item}</div>
-                        ))}
-                      </div>
-                    </div>
-                    <div>
-                      <p className="font-semibold text-slate-800">Short-term programs</p>
-                      <div className="mt-2 space-y-2">
-                        {(policyRecommendations.short_term_programs || []).map((item, index) => (
-                          <div key={index} className="rounded-[16px] bg-slate-50 px-4 py-3">{item}</div>
-                        ))}
-                      </div>
-                    </div>
-                    <div>
-                      <p className="font-semibold text-slate-800">Monitoring indicators</p>
-                      <div className="mt-2 space-y-2">
-                        {(policyRecommendations.monitoring_indicators || []).map((item, index) => (
-                          <div key={index} className="rounded-[16px] bg-slate-50 px-4 py-3">{item}</div>
-                        ))}
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              </section>
+              <ChartInsightModal insight={activeChartInsight} onClose={() => setActiveChartInsight(null)} />
             </div>
           </div>
         </div>
