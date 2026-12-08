@@ -83,6 +83,29 @@ function PublicMapGestures() {
   return null;
 }
 
+const buildBarangayTooltipHtml = (row, tone) => {
+  const safeBarangay = escapeHtml(row.barangay);
+  const safeToneLabel = escapeHtml(tone.label);
+  return `<strong>${safeBarangay}</strong><br/>${safeToneLabel}<br/>Children Aged 3-4: ${escapeHtml(formatNumber(row.children34))}<br/>Enrollment gap: ${escapeHtml(formatNumber(row.publicCdcGap34))}`;
+};
+
+const buildBarangayPopupHtml = (row) => {
+  const safeBarangay = escapeHtml(row.barangay);
+  const safeSignalLabel = escapeHtml(row.signalLabel);
+  return `
+    <div class="public-map-popup">
+      <strong>${safeBarangay}</strong>
+      <span>${safeSignalLabel}</span>
+      <dl>
+        <dt>Children Aged 3-4</dt><dd>${escapeHtml(formatNumber(row.children34))}</dd>
+        <dt>CDC Enrollment</dt><dd>${escapeHtml(formatNumber(row.publicCdcEnrollment34))}</dd>
+        <dt>Not recorded in CDC enrollment</dt><dd>${escapeHtml(formatNumber(row.publicCdcGap34))}</dd>
+        <dt>Coverage Rate</dt><dd>${escapeHtml(formatPercent(row.coverageRate34))}</dd>
+      </dl>
+    </div>
+  `;
+};
+
 function PublicBarangayMap({ rows, selectedKey, onSelect, focusRequest }) {
   const geoJsonRef = useRef(null);
   const selectedKeyRef = useRef(selectedKey);
@@ -113,6 +136,18 @@ function PublicBarangayMap({ rows, selectedKey, onSelect, focusRequest }) {
         fillColor: tone.fill,
         fillOpacity: selected ? 0.58 : 0.42,
       });
+      const tooltipHtml = buildBarangayTooltipHtml(row, tone);
+      if (layer.getTooltip?.()) {
+        layer.setTooltipContent(tooltipHtml);
+      } else if (layer.bindTooltip) {
+        layer.bindTooltip(tooltipHtml, { sticky: true, className: 'public-map-tooltip' });
+      }
+      const popupHtml = buildBarangayPopupHtml(row);
+      if (layer.getPopup?.()) {
+        layer.setPopupContent(popupHtml);
+      } else if (layer.bindPopup) {
+        layer.bindPopup(popupHtml);
+      }
     });
   }, [selectedKey, getFeatureRow]);
 
@@ -153,26 +188,12 @@ function PublicBarangayMap({ rows, selectedKey, onSelect, focusRequest }) {
         onEachFeature={(feature, layer) => {
           const row = getFeatureRow(feature);
           const tone = getSignalTone(row.needScore, row.hasCurrentBasis);
-          const safeBarangay = escapeHtml(row.barangay);
-          const safeToneLabel = escapeHtml(tone.label);
-          const safeSignalLabel = escapeHtml(row.signalLabel);
 
           layer.bindTooltip(
-            `<strong>${safeBarangay}</strong><br/>${safeToneLabel}<br/>Children Aged 3-4: ${escapeHtml(formatNumber(row.children34))}<br/>Enrollment gap: ${escapeHtml(formatNumber(row.publicCdcGap34))}`,
+            buildBarangayTooltipHtml(row, tone),
             { sticky: true, className: 'public-map-tooltip' }
           );
-          layer.bindPopup(`
-            <div class="public-map-popup">
-              <strong>${safeBarangay}</strong>
-              <span>${safeSignalLabel}</span>
-              <dl>
-                <dt>Children Aged 3-4</dt><dd>${escapeHtml(formatNumber(row.children34))}</dd>
-                <dt>CDC Enrollment</dt><dd>${escapeHtml(formatNumber(row.publicCdcEnrollment34))}</dd>
-                <dt>Not recorded in CDC enrollment</dt><dd>${escapeHtml(formatNumber(row.publicCdcGap34))}</dd>
-                <dt>Coverage Rate</dt><dd>${escapeHtml(formatPercent(row.coverageRate34))}</dd>
-              </dl>
-            </div>
-          `);
+          layer.bindPopup(buildBarangayPopupHtml(row));
           layer.on({
             click: () => onSelect(row.key),
             mouseover: () => layer.setStyle({ weight: 3, fillOpacity: 0.6 }),
