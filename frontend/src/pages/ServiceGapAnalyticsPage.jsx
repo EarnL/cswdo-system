@@ -108,13 +108,14 @@ function StatCard({ label, value, hint, tone = 'blue', insight, onOpen }) {
       as="button"
       insight={insight}
       onOpen={onOpen}
-      className="rounded-xl border border-slate-200 bg-white p-4 text-left shadow-sm"
+      className="cursor-pointer rounded-xl border border-slate-200 bg-white p-4 text-left shadow-sm transition hover:border-sky-300 hover:shadow"
       title={hint || ''}
     >
       <div className="flex items-start justify-between gap-3">
         <div>
           <p className="text-xs font-black uppercase tracking-wide text-slate-500">{label}</p>
-          <p className="mt-2 text-3xl font-black leading-none text-slate-950">{value}</p>
+          <p className="mt-2 text-3xl font-black tabular-nums leading-none text-slate-950">{value}</p>
+          {hint ? <p className="mt-1.5 text-[11px] font-medium text-slate-500">{hint}</p> : null}
         </div>
         <span className={`h-3 w-3 shrink-0 rounded-full border ${toneClass}`} />
       </div>
@@ -701,8 +702,8 @@ function ServiceGapAnalyticsPage() {
 
   return (
     <div className="mx-auto max-w-7xl">
-      <section className="overflow-hidden rounded-[28px] border border-sky-100 bg-gradient-to-br from-sky-50 via-blue-50 to-slate-50 p-3 shadow-[0_26px_80px_-48px_rgba(15,23,42,0.65)] sm:p-5">
-        <div className="rounded-[24px] border border-white/80 bg-white/95 p-4 shadow-sm sm:p-5">
+      <section className="overflow-hidden rounded-2xl border border-sky-100 bg-gradient-to-br from-sky-50 via-blue-50/70 to-slate-50 p-3 shadow-sm sm:p-4">
+        <div className="rounded-2xl border border-white/80 bg-white/95 p-4 shadow-sm sm:p-5">
           <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
             <div>
               <p className="lgu-kicker">{isPlanningMonitor ? 'View-only monitoring' : 'Analytics'}</p>
@@ -727,10 +728,10 @@ function ServiceGapAnalyticsPage() {
             <div className="mt-2 max-h-48 overflow-auto text-xs text-slate-500">{publicRows.filter(row => row.population.has_current_basis).map(row => <p key={row.barangay.id} className="py-1">{row.barangay.name}: {row.population.source?.title || 'Source not recorded'} | {row.population.source?.period_start || 'Period not recorded'}{row.population.source?.period_end ? ` to ${row.population.source.period_end}` : ''}</p>)}</div>
           </details>
           <section className="mt-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-            <StatCard label="Priority Barangays" value={summary.critical + summary.elevated} onOpen={setActiveInsight} insight={{ title: 'Priority Barangays', findings: barangayRows.filter(row => ['critical','elevated'].includes(row.need_level)).map(row => `${row.barangay}: ${formatNumber(row.total_gap_0_5)} coverage gap`) }} />
-            <StatCard label="Coverage Gap" value={formatNumber(summary.totalGap05)} onOpen={setActiveInsight} insight={{ title: 'Coverage Gap', meaning: 'Ages 3-4 outside recorded CDC enrollment. Citywide totals require complete population coverage.', findings: barangayRows.map(row => `${row.barangay}: ${formatNumber(row.total_gap_0_5)}`) }} />
-            <StatCard label="CDCs Over Capacity" value={summary.serviceGapCdcs} onOpen={setActiveInsight} insight={{ title: 'CDCs Over Capacity', findings: heatmapRows.filter(row => row.status === 'service_gap').map(row => `${row.name} (${row.barangay}): ${formatNumber(row.enrollment)} enrolled / ${formatNumber(row.effective_capacity)} slots`) }} />
-            {!isPlanningMonitor && <StatCard label="Children for Follow-up" value={summary.namedFollowUp} onOpen={setActiveInsight} insight={{ title: 'Children for Follow-up', findings: childrenByBarangay.map(group => `${group.barangay}: ${group.children.length} records`), actions: ['Open Follow-up to review child records.'] }} />}
+            <StatCard label="Priority Barangays" value={summary.critical + summary.elevated} hint="Critical & elevated areas" tone="rose" onOpen={setActiveInsight} insight={{ title: 'Priority Barangays', findings: barangayRows.filter(row => ['critical','elevated'].includes(row.need_level)).map(row => `${row.barangay}: ${formatNumber(row.total_gap_0_5)} coverage gap`) }} />
+            <StatCard label="Coverage Gap" value={formatNumber(summary.totalGap05)} hint="Ages 3–4 outside CDCs" tone="amber" onOpen={setActiveInsight} insight={{ title: 'Coverage Gap', meaning: 'Ages 3-4 outside recorded CDC enrollment. Citywide totals require complete population coverage.', findings: barangayRows.map(row => `${row.barangay}: ${formatNumber(row.total_gap_0_5)}`) }} />
+            <StatCard label="CDCs Over Capacity" value={summary.serviceGapCdcs} hint="Exceeding center slots" tone="emerald" onOpen={setActiveInsight} insight={{ title: 'CDCs Over Capacity', findings: heatmapRows.filter(row => row.status === 'service_gap').map(row => `${row.name} (${row.barangay}): ${formatNumber(row.enrollment)} enrolled / ${formatNumber(row.effective_capacity)} slots`) }} />
+            {!isPlanningMonitor && <StatCard label="Children for Follow-up" value={summary.namedFollowUp} hint="Unenrolled CHO records" tone="blue" onOpen={setActiveInsight} insight={{ title: 'Children for Follow-up', findings: childrenByBarangay.map(group => `${group.barangay}: ${group.children.length} records`), actions: ['Open Follow-up to review child records.'] }} />}
           </section>
 
           <section className="mt-5 grid gap-3 md:grid-cols-4">

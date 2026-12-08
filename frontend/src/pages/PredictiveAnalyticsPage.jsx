@@ -97,6 +97,7 @@ function PredictiveAnalyticsPage() {
   const [error, setError] = useState('');
   const [activeInsight, setActiveInsight] = useState(null);
   const [chartTab, setChartTab] = useState('enrollment');
+  const [barangayQuery, setBarangayQuery] = useState('');
   const [query, setQuery] = useState('');
   const [riskFilter, setRiskFilter] = useState('all');
 
@@ -135,6 +136,8 @@ function PredictiveAnalyticsPage() {
   const dataBasis = forecast?.data_basis || {};
   const series = forecast?.chart_series || {};
   const allForecasts = forecast?.cdc_forecasts || [];
+  const filteredBarangayForecasts = (forecast?.barangay_forecasts || []).filter(row =>
+    `${row.barangay}`.toLowerCase().includes(barangayQuery.trim().toLowerCase()));
   const filteredForecasts = allForecasts.filter(item =>
     (riskFilter === 'all' || item.risk_level === riskFilter) &&
     `${item.cdc_name} ${item.barangay}`.toLowerCase().includes(query.trim().toLowerCase()));
@@ -390,10 +393,32 @@ function PredictiveAnalyticsPage() {
             </div>
           </section>
 
-          <section className="rounded-xl border border-slate-200 bg-white p-5">
-            <h2 className="text-lg font-black text-slate-950">Barangay demand and future coverage</h2>
-            <p className="mt-1 text-xs text-slate-500">Projected ages 3–4 population. Child counts are rounded; averages may contain decimals.</p>
-            <div className="mt-4 overflow-x-auto"><table className="w-full min-w-[1000px] text-left text-sm [&_th]:px-4 [&_th]:py-3 [&_td]:px-4 [&_td]:py-3 [&_tbody_tr]:border-b [&_tbody_tr]:border-slate-100"><thead className="bg-slate-50 text-slate-600"><tr><th>Barangay</th><th>Basis</th><th>Eligible children</th><th>Projected enrollment</th><th>Capacity</th><th>Coverage gap</th><th title="Average difference between past predictions and recorded counts. Lower is better; this is not a count of individual children.">Average past error</th></tr></thead><tbody>{(forecast?.barangay_forecasts || []).map(row => { const point = row.forecast_points[row.forecast_points.length - 1]; return <tr key={row.barangay_id}><td className="font-semibold">{row.barangay}</td><td>{basisLabel(row.evidence_level)}</td><td>{formatNumber(point.eligible_children)}</td><td>{formatNumber(point.projected_enrollment)}</td><td>{formatNumber(point.capacity)}</td><td>{formatNumber(point.coverage_gap)}</td><td>{row.validation?.held_out_periods ? `${row.validation.mean_absolute_error_children} children (${row.validation.held_out_periods} periods)` : 'Not enough history'}</td></tr>; })}</tbody></table></div>
+          <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <div>
+                <h2 className="text-lg font-black text-slate-950">Barangay demand and future coverage</h2>
+                <p className="mt-1 text-xs text-slate-500">Projected ages 3–4 population ({filteredBarangayForecasts.length} barangays). Child counts are rounded; averages may contain decimals.</p>
+              </div>
+              <input
+                type="search"
+                aria-label="Search barangay demand"
+                placeholder="Search barangay..."
+                value={barangayQuery}
+                onChange={event => setBarangayQuery(event.target.value)}
+                className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-blue-500 sm:w-60"
+              />
+            </div>
+            <div className="mt-4 max-h-[420px] overflow-auto">
+              <table className="w-full min-w-[900px] text-left text-sm [&_th]:px-4 [&_th]:py-3 [&_td]:px-4 [&_td]:py-3 [&_tbody_tr]:border-b [&_tbody_tr]:border-slate-100">
+                <thead className="sticky top-0 z-10 bg-slate-50 text-xs uppercase tracking-wide text-slate-600">
+                  <tr><th>Barangay</th><th>Basis</th><th>Eligible children</th><th>Projected enrollment</th><th>Capacity</th><th>Coverage gap</th><th title="Average difference between past predictions and recorded counts. Lower is better; this is not a count of individual children.">Average past error</th></tr>
+                </thead>
+                <tbody>
+                  {filteredBarangayForecasts.map(row => { const point = row.forecast_points[row.forecast_points.length - 1]; return <tr key={row.barangay_id} className="hover:bg-slate-50/70"><td className="font-semibold text-slate-900">{row.barangay}</td><td className="text-slate-600">{basisLabel(row.evidence_level)}</td><td className="tabular-nums">{formatNumber(point.eligible_children)}</td><td className="tabular-nums">{formatNumber(point.projected_enrollment)}</td><td className="tabular-nums">{formatNumber(point.capacity)}</td><td className="font-semibold tabular-nums text-slate-900">{formatNumber(point.coverage_gap)}</td><td className="text-slate-600">{row.validation?.held_out_periods ? `${row.validation.mean_absolute_error_children} children (${row.validation.held_out_periods} periods)` : 'Not enough history'}</td></tr>; })}
+                  {!filteredBarangayForecasts.length && <tr><td colSpan="7" className="py-6 text-center text-xs text-slate-500">No barangays match your search.</td></tr>}
+                </tbody>
+              </table>
+            </div>
           </section>
           <section>
             <div className="predictive-table-panel">
@@ -440,7 +465,7 @@ function PredictiveAnalyticsPage() {
                           ],
                           actions: item.drivers?.length ? item.drivers : ['Review this CDC if its risk level is medium or high.'],
                         }}
-                        className="border-b border-slate-100 last:border-b-0"
+                        className="cursor-pointer border-b border-slate-100 transition hover:bg-sky-50/60 last:border-b-0"
                       >
                         <td className="px-4 py-3 font-semibold text-slate-800">
                           <div>{item.cdc_name}</div>

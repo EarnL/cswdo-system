@@ -101,6 +101,7 @@ const Charts = () => {
   const [performanceRows, setPerformanceRows] = useState([]);
   const [cdcRows, setCdcRows] = useState([]);
   const [activeInsight, setActiveInsight] = useState(null);
+  const [rankingSearch, setRankingSearch] = useState('');
 
   useEffect(() => {
     let active = true;
@@ -122,17 +123,19 @@ const Charts = () => {
     return () => { active = false; };
   }, []);
 
-  const rankedPerformance = useMemo(
-    () => [...performanceRows].sort((left, right) => Number(right.overall_score || 0) - Number(left.overall_score || 0)).slice(0, 8),
+  const allRankedPerformance = useMemo(
+    () => [...performanceRows].sort((left, right) => Number(right.overall_score || 0) - Number(left.overall_score || 0)),
     [performanceRows]
   );
+  const rankedPerformance = useMemo(() => allRankedPerformance.slice(0, 8), [allRankedPerformance]);
 
-  const capacityRows = useMemo(() => {
+  const allCapacityRows = useMemo(() => {
     const rows = cdcRows.length
       ? cdcRows
       : performanceRows.map((row) => ({
         id: row.id,
         name: getCdcName(row),
+        barangay_name: row.barangay_name || '',
         current_enrollment: row.current_enrollment || row.enrollment || 0,
         max_capacity: row.max_capacity || row.capacity || 0,
       }));
@@ -140,7 +143,7 @@ const Charts = () => {
     return [...rows]
       .map((row) => {
         const enrollment = Number(row.current_enrollment || row.enrollment || 0);
-        const capacity = Number(row.max_capacity || row.effective_capacity || row.capacity || 0);
+        const capacity = Number(row.effective_capacity || row.max_capacity || row.capacity || 0);
         return {
           ...row,
           label: getCdcName(row),
@@ -150,18 +153,42 @@ const Charts = () => {
           utilization: capPercent(capacity ? (enrollment / capacity) * 100 : 0),
         };
       })
-      .sort((left, right) => right.enrollment - left.enrollment)
-      .slice(0, 8);
+      .sort((left, right) => right.enrollment - left.enrollment);
   }, [cdcRows, performanceRows]);
 
+  const capacityRows = useMemo(() => allCapacityRows.slice(0, 8), [allCapacityRows]);
   const distributionRows = capacityRows.slice(0, 6);
-  const totalEnrollment = capacityRows.reduce((sum, row) => sum + row.enrollment, 0);
-  const averagePerformance = rankedPerformance.length
-    ? rankedPerformance.reduce((sum, row) => sum + Number(row.overall_score || 0), 0) / rankedPerformance.length
+  const totalEnrollment = allCapacityRows.reduce((sum, row) => sum + row.enrollment, 0);
+  const averagePerformance = allRankedPerformance.length
+    ? allRankedPerformance.reduce((sum, row) => sum + Number(row.overall_score || 0), 0) / allRankedPerformance.length
     : 0;
-  const averageUtilization = capacityRows.length
-    ? capacityRows.reduce((sum, row) => sum + row.utilization, 0) / capacityRows.length
+  const averageUtilization = allCapacityRows.length
+    ? allCapacityRows.reduce((sum, row) => sum + row.utilization, 0) / allCapacityRows.length
     : 0;
+
+  const combinedRankings = useMemo(() => {
+    const capById = new Map(allCapacityRows.map((row) => [String(row.id), row]));
+    const capByName = new Map(allCapacityRows.map((row) => [String(row.label).toLowerCase(), row]));
+    const q = rankingSearch.trim().toLowerCase();
+    return allRankedPerformance
+      .map((row, idx) => {
+        const name = getCdcName(row);
+        const cap = capById.get(String(row.cdc || row.cdc_id)) || capByName.get(name.toLowerCase());
+        const score = capPercent(row.overall_score);
+        return {
+          id: row.id || `${name}-${idx}`,
+          rank: idx + 1,
+          name,
+          barangay: cap?.barangay_name || row.barangay_name || '',
+          score,
+          rating: row.rating || (score >= 85 ? 'Outstanding' : score >= 70 ? 'Satisfactory' : 'Needs Support'),
+          enrollment: cap ? cap.enrollment : Number(row.current_enrollment || 0),
+          capacity: cap ? cap.capacity : Number(row.max_capacity || 0),
+          utilization: cap ? cap.utilization : 0,
+        };
+      })
+      .filter((item) => !q || `${item.name} ${item.barangay} ${item.rating}`.toLowerCase().includes(q));
+  }, [allCapacityRows, allRankedPerformance, rankingSearch]);
 
   const performanceChart = {
     labels: rankedPerformance.map(getCdcName),
@@ -291,36 +318,39 @@ const Charts = () => {
       <div className="grid gap-3 md:grid-cols-3">
         <AnalyticsInsight as="div" onOpen={setActiveInsight} insight={{
           title: 'Average Performance Score',
-          meaning: 'The average overall score across the visible CDC performance records.',
-          methodology: 'The score averages the latest overall performance values returned by the performance endpoint.',
+          meaning: 'The average overall score across all visible CDC performance records.',
+          methodology: 'The score averages the latest overall performance values across all registered CDCs.',
           period: 'Latest available performance data.',
-          factors: ['CDC performance records', 'Overall score values', 'Visible current user scope'],
-          actions: ['Review low-scoring CDCs in the performance chart.', 'Check whether missing reports are lowering scores.'],
-        }} className="rounded-lg border border-slate-200 bg-white p-4">
+          factors: ['All CDC performance records', 'Overall score values', 'Visible current user scope'],
+          actions: ['Review low-scoring CDCs in the rankings table below.', 'Check whether missing reports are lowering scores.'],
+        }} className="cursor-pointer rounded-xl border border-slate-200 bg-white p-4 transition hover:border-sky-300 hover:shadow">
           <p className="text-xs font-black uppercase tracking-wide text-slate-500">Average Score</p>
-          <p className="mt-2 text-3xl font-black text-slate-950">{averagePerformance.toFixed(1)}%</p>
+          <p className="mt-2 text-3xl font-black tabular-nums text-slate-950">{averagePerformance.toFixed(1)}%</p>
+          <p className="mt-1 text-xs text-slate-500">Across {allRankedPerformance.length} evaluated centers</p>
         </AnalyticsInsight>
         <AnalyticsInsight as="div" onOpen={setActiveInsight} insight={{
           title: 'Total Enrollment',
-          meaning: 'The total enrolled children across the CDCs shown in the current analytics view.',
-          methodology: 'Enrollment is summed from current CDC records, using performance rows only as fallback.',
+          meaning: 'The total enrolled children across all registered CDCs.',
+          methodology: 'Enrollment is summed across all current CDC records citywide.',
           period: 'Current CDC data.',
-          factors: ['Current CDC enrollment', 'Visible CDC records'],
+          factors: ['Current CDC enrollment across all centers'],
           actions: ['Compare total enrollment with capacity.', 'Use the capacity chart to find pressure points.'],
-        }} className="rounded-lg border border-slate-200 bg-white p-4">
+        }} className="cursor-pointer rounded-xl border border-slate-200 bg-white p-4 transition hover:border-sky-300 hover:shadow">
           <p className="text-xs font-black uppercase tracking-wide text-slate-500">Total Enrollment</p>
-          <p className="mt-2 text-3xl font-black text-slate-950">{formatNumber(totalEnrollment)}</p>
+          <p className="mt-2 text-3xl font-black tabular-nums text-slate-950">{formatNumber(totalEnrollment)}</p>
+          <p className="mt-1 text-xs text-slate-500">Across {allCapacityRows.length} registered centers</p>
         </AnalyticsInsight>
         <AnalyticsInsight as="div" onOpen={setActiveInsight} insight={{
           title: 'Average Utilization',
-          meaning: 'The average share of CDC capacity currently being used.',
-          methodology: 'Each CDC utilization is enrollment divided by capacity, capped at 100% for readability, then averaged.',
+          meaning: 'The average share of CDC capacity currently being used across all centers.',
+          methodology: 'Each CDC utilization is enrollment divided by capacity, capped at 100% for readability, then averaged across all centers.',
           period: 'Current CDC data.',
           factors: ['Current enrollment', 'Maximum or effective capacity'],
           actions: ['Review CDCs near full utilization.', 'Use available-capacity centers for referrals where appropriate.'],
-        }} className="rounded-lg border border-slate-200 bg-white p-4">
+        }} className="cursor-pointer rounded-xl border border-slate-200 bg-white p-4 transition hover:border-sky-300 hover:shadow">
           <p className="text-xs font-black uppercase tracking-wide text-slate-500">Avg Utilization</p>
-          <p className="mt-2 text-3xl font-black text-slate-950">{averageUtilization.toFixed(1)}%</p>
+          <p className="mt-2 text-3xl font-black tabular-nums text-slate-950">{averageUtilization.toFixed(1)}%</p>
+          <p className="mt-1 text-xs text-slate-500">Citywide capacity load</p>
         </AnalyticsInsight>
       </div>
 
@@ -390,6 +420,76 @@ const Charts = () => {
           <Doughnut data={distributionChart} options={doughnutOptions} />
         </div>
       </ChartShell>
+
+      <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <p className="text-xs font-bold uppercase tracking-wide text-[#0f4b94]">All Centers</p>
+            <h3 className="mt-0.5 text-lg font-bold text-slate-900">CDC Performance Rankings ({combinedRankings.length})</h3>
+          </div>
+          <input
+            type="search"
+            value={rankingSearch}
+            onChange={(event) => setRankingSearch(event.target.value)}
+            placeholder="Search center or barangay..."
+            aria-label="Search CDC rankings"
+            className="w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs text-slate-700 outline-none focus:border-[#0f4b94] sm:w-64"
+          />
+        </div>
+        <div className="mt-4 max-h-[420px] overflow-auto">
+          <table className="min-w-full text-sm">
+            <thead className="sticky top-0 z-10 border-b border-slate-200 bg-slate-50 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
+              <tr>
+                <th className="px-3 py-2.5">Rank</th>
+                <th className="px-3 py-2.5">Child Development Center</th>
+                <th className="px-3 py-2.5 text-right">Score</th>
+                <th className="px-3 py-2.5">Rating</th>
+                <th className="px-3 py-2.5 text-right">Enrollment / Cap.</th>
+                <th className="px-3 py-2.5 text-right">Utilization</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {combinedRankings.map((item) => {
+                const badgeCls = item.score >= 85
+                  ? 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200'
+                  : item.score >= 70
+                    ? 'bg-blue-50 text-blue-700 ring-1 ring-blue-200'
+                    : item.score >= 55
+                      ? 'bg-amber-50 text-amber-800 ring-1 ring-amber-200'
+                      : 'bg-rose-50 text-rose-700 ring-1 ring-rose-200';
+                return (
+                  <tr key={item.id} className="hover:bg-slate-50/70">
+                    <td className="px-3 py-2.5 font-semibold tabular-nums text-slate-500">#{item.rank}</td>
+                    <td className="px-3 py-2.5">
+                      <p className="font-semibold text-slate-900">{item.name}</p>
+                      {item.barangay && <p className="text-xs text-slate-500">{item.barangay}</p>}
+                    </td>
+                    <td className="px-3 py-2.5 text-right font-bold tabular-nums text-slate-900">{item.score.toFixed(1)}%</td>
+                    <td className="px-3 py-2.5">
+                      <span className={`inline-block rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${badgeCls}`}>
+                        {item.rating}
+                      </span>
+                    </td>
+                    <td className="px-3 py-2.5 text-right tabular-nums text-slate-700">
+                      {formatNumber(item.enrollment)} / {formatNumber(item.capacity)}
+                    </td>
+                    <td className="px-3 py-2.5 text-right font-semibold tabular-nums text-slate-700">
+                      {item.utilization.toFixed(1)}%
+                    </td>
+                  </tr>
+                );
+              })}
+              {!combinedRankings.length && (
+                <tr>
+                  <td colSpan="6" className="px-4 py-8 text-center text-xs text-slate-500">
+                    No matching centers found.
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      </section>
 
       <ChartInsightModal insight={activeInsight} onClose={() => setActiveInsight(null)} />
     </div>
