@@ -1,5 +1,5 @@
-import React, { useMemo } from 'react';
-import { Marker, Pane, TileLayer } from 'react-leaflet';
+import React, { useMemo, useState } from 'react';
+import { Marker, Pane, TileLayer, useMap, useMapEvents } from 'react-leaflet';
 import L from 'leaflet';
 import lucenaBarangays from '../data/lucenaBarangays_simplified.json';
 import { escapeHtml } from '../utils/htmlEscape';
@@ -12,6 +12,56 @@ export const normalizeBarangayName = (value = '') =>
     .replace(/\bbrgy\.?\b/g, 'barangay')
     .replace(/[^a-z0-9]+/g, ' ')
     .trim();
+
+export function formatShortBarangayLabel(name = '') {
+  const cleaned = String(name).trim();
+  const pobMatch = cleaned.match(/^Barangay\s+(\d+)\s*\(Pob\.?\)$/i);
+  if (pobMatch) return `Brgy. ${pobMatch[1]}`;
+  return cleaned.replace(/\s*\(Pob\.?\)$/i, '');
+}
+
+export function getRecognitionBadgeInfo(cdc = {}) {
+  const level = String(cdc?.recognition_level || '').trim();
+  const status = String(cdc?.accreditation_status || '').trim();
+  if (cdc?.is_accredited || status === 'accredited') {
+    if (level.includes('3')) {
+      return {
+        label: 'ECCD Recognized · Level 3',
+        shortLabel: 'Level 3',
+        pillClass: 'bg-emerald-100 text-emerald-800 border-emerald-200',
+        dotColor: '#059669',
+      };
+    }
+    if (level.includes('2')) {
+      return {
+        label: 'ECCD Recognized · Level 2',
+        shortLabel: 'Level 2',
+        pillClass: 'bg-blue-100 text-blue-800 border-blue-200',
+        dotColor: '#1d4ed8',
+      };
+    }
+    if (level.includes('1')) {
+      return {
+        label: 'ECCD Recognized · Level 1',
+        shortLabel: 'Level 1',
+        pillClass: 'bg-teal-100 text-teal-800 border-teal-200',
+        dotColor: '#0d9488',
+      };
+    }
+    return {
+      label: 'ECCD Recognized',
+      shortLabel: 'Recognized',
+      pillClass: 'bg-emerald-100 text-emerald-800 border-emerald-200',
+      dotColor: '#059669',
+    };
+  }
+  return {
+    label: status === 'under_review' ? 'Registered · Under Evaluation' : 'Registered · Pending Recognition',
+    shortLabel: status === 'under_review' ? 'Under Evaluation' : 'Pending Recognition',
+    pillClass: 'bg-amber-100 text-amber-800 border-amber-200',
+    dotColor: '#d97706',
+  };
+}
 
 export function MapBasemapLayer({ mapStyle = 'street' }) {
   if (mapStyle === 'satellite') {
@@ -75,7 +125,7 @@ export function MapBasemapToggle({ mapStyle = 'street', onChange, className = ''
   );
 }
 
-function computeGeometryCenter(geometry) {
+function computeGeometryMetrics(geometry) {
   if (!geometry?.coordinates) return null;
   let minLat = Infinity;
   let maxLat = -Infinity;
@@ -97,67 +147,93 @@ function computeGeometryCenter(geometry) {
   };
   visit(geometry.coordinates);
   if (!Number.isFinite(minLat) || !Number.isFinite(minLng)) return null;
-  return [(minLat + maxLat) / 2, (minLng + maxLng) / 2];
+  const latSpan = maxLat - minLat;
+  const lngSpan = maxLng - minLng;
+  return {
+    position: [(minLat + maxLat) / 2, (minLng + maxLng) / 2],
+    bboxArea: latSpan * lngSpan,
+  };
 }
 
 const PRECOMPUTED_BARANGAY_LABELS = (lucenaBarangays?.features || [])
   .map((feature) => {
     const name = feature?.properties?.brgy_name;
     if (!name) return null;
-    const position = computeGeometryCenter(feature.geometry);
-    if (!position) return null;
-    return { name, norm: normalizeBarangayName(name), position };
+    const metrics = computeGeometryMetrics(feature.geometry);
+    if (!metrics) return null;
+    const isPobNumbered = /^Barangay\s+\d+/i.test(name);
+    // Large outer barangays remain crisp and non-overlapping at city zoom; tiny Poblacion polygons appear on zoom >= 13.7
+    const minZoom = isPobNumbered || metrics.bboxArea < 0.00012 ? 13.7 : 11.5;
+    return {
+      name,
+      shortName: formatShortBarangayLabel(name),
+      norm: normalizeBarangayName(name),
+      position: metrics.position,
+      minZoom,
+    };
   })
   .filter(Boolean);
+
+function ZoomTracker({ onZoom }) {
+  const map = useMap();
+  useMapEvents?.({
+    zoomend() {
+      if (map?.getZoom) onZoom(map.getZoom());
+    },
+  });
+  return null;
+}
 
 export function BarangayNameLabelsLayer({
   selectedBarangayName = '',
   darkBasemap = false,
   compact = false,
 }) {
+  const map = useMap?.();
+  const initialZoom = typeof map?.getZoom === 'function' ? map.getZoom() : 12.5;
+  const [zoom, setZoom] = useState(initialZoom);
   const normalizedSelected = normalizeBarangayName(selectedBarangayName);
-  const labelPoints = useMemo(() => PRECOMPUTED_BARANGAY_LABELS, []);
+
+  const visibleLabels = useMemo(
+    () =>
+      PRECOMPUTED_BARANGAY_LABELS.filter((item) => {
+        const isSelected = Boolean(normalizedSelected && item.norm === normalizedSelected);
+        if (isSelected) return true;
+        return zoom >= item.minZoom;
+      }),
+    [zoom, normalizedSelected],
+  );
 
   return (
-    <Pane name="barangay-labels-pane" style={{ zIndex: 460, pointerEvents: 'none' }}>
-      {labelPoints.map((item) => {
-        const isSelected = Boolean(normalizedSelected && item.norm === normalizedSelected);
-        const safeText = escapeHtml(item.name);
-        const bg = isSelected
-          ? '#0f4b94'
-          : darkBasemap
-            ? 'rgba(15, 23, 42, 0.82)'
-            : 'rgba(255, 255, 255, 0.90)';
-        const color = isSelected
-          ? '#ffffff'
-          : darkBasemap
-            ? '#f8fafc'
-            : '#0f172a';
-        const border = isSelected
-          ? '2px solid #ffffff'
-          : darkBasemap
-            ? '1px solid rgba(255,255,255,0.35)'
-            : '1px solid rgba(15, 75, 148, 0.28)';
-        const fontSize = isSelected ? '12px' : compact ? '10px' : '11px';
-        const padding = isSelected ? '3px 8px' : '2px 6px';
+    <>
+      {typeof useMapEvents === 'function' ? <ZoomTracker onZoom={setZoom} /> : null}
+      <Pane name="barangay-labels-pane" style={{ zIndex: 455, pointerEvents: 'none' }}>
+        {visibleLabels.map((item) => {
+          const isSelected = Boolean(normalizedSelected && item.norm === normalizedSelected);
+          const safeText = escapeHtml(isSelected ? item.name : item.shortName);
 
-        const icon = L.divIcon({
-          className: 'barangay-name-label-marker',
-          html: `<div style="display:inline-block;transform:translate(-50%,-50%);white-space:nowrap;pointer-events:none;background:${bg};color:${color};border:${border};border-radius:999px;padding:${padding};font-size:${fontSize};font-weight:800;letter-spacing:0.01em;box-shadow:0 2px 6px rgba(15,23,42,0.22);line-height:1.15;">${safeText}</div>`,
-          iconSize: [0, 0],
-          iconAnchor: [0, 0],
-        });
+          const html = isSelected
+            ? `<div style="display:inline-block;transform:translate(-50%,-50%);white-space:nowrap;pointer-events:none;background:#0f4b94;color:#ffffff;border:1.5px solid #ffffff;border-radius:999px;padding:3px 9px;font-size:11.5px;font-weight:800;letter-spacing:0.01em;box-shadow:0 2px 8px rgba(15,23,42,0.32);line-height:1.15;">${safeText}</div>`
+            : `<div style="display:inline-block;transform:translate(-50%,-50%);white-space:nowrap;pointer-events:none;color:${darkBasemap ? '#f8fafc' : '#0f172a'};font-size:${compact ? '10.5px' : '11px'};font-weight:800;letter-spacing:0.02em;text-shadow:${darkBasemap ? '0 1px 3px rgba(0,0,0,0.95), 0 0 6px rgba(0,0,0,0.85)' : '-1px -1px 0 rgba(255,255,255,0.95), 1px -1px 0 rgba(255,255,255,0.95), -1px 1px 0 rgba(255,255,255,0.95), 1px 1px 0 rgba(255,255,255,0.95), 0 1px 3px rgba(255,255,255,0.9)'};line-height:1.1;">${safeText}</div>`;
 
-        return (
-          <Marker
-            key={`${item.name}-${isSelected ? 'sel' : 'base'}-${darkBasemap ? 'sat' : 'str'}`}
-            position={item.position}
-            icon={icon}
-            interactive={false}
-            keyboard={false}
-          />
-        );
-      })}
-    </Pane>
+          const icon = L.divIcon({
+            className: 'barangay-name-label-marker',
+            html,
+            iconSize: [0, 0],
+            iconAnchor: [0, 0],
+          });
+
+          return (
+            <Marker
+              key={`${item.name}-${isSelected ? 'sel' : 'base'}-${darkBasemap ? 'sat' : 'str'}`}
+              position={item.position}
+              icon={icon}
+              interactive={false}
+              keyboard={false}
+            />
+          );
+        })}
+      </Pane>
+    </>
   );
 }

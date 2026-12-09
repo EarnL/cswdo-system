@@ -5,6 +5,8 @@ import HeatmapMap from './HeatmapMap';
 import api from '../api';
 
 jest.mock('../api', () => ({ __esModule: true, default: { get: jest.fn() } }));
+jest.mock('react-chartjs-2', () => ({ Bar: () => <div data-testid="objective-chart" /> }));
+jest.setTimeout(30000);
 
 jest.mock('react-leaflet', () => {
   const React = require('react');

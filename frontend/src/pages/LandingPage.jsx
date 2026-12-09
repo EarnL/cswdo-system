@@ -9,7 +9,7 @@ import { installPublicMapGestures } from '../components/publicMapGestures';
 import PopulationBasisNotice from '../components/PopulationBasisNotice';
 import CdcMarkerCluster, { CdcMapMarker } from '../components/CdcMarkerCluster';
 import lucenaBarangays from '../data/lucenaBarangays_simplified.json';
-import { BarangayNameLabelsLayer, MapBasemapLayer, MapBasemapToggle } from '../components/LucenaMapLayers';
+import { BarangayNameLabelsLayer, MapBasemapLayer, MapBasemapToggle, getRecognitionBadgeInfo } from '../components/LucenaMapLayers';
 import { escapeHtml } from '../utils/htmlEscape';
 import 'leaflet/dist/leaflet.css';
 import './LandingPage.css';
@@ -212,7 +212,19 @@ function PublicBarangayMap({ rows, selectedKey, selectedBarangayName, onSelect, 
       <CdcMarkerCluster focusRequest={focusRequest}>
       {rows.flatMap(row => (row.locations || []).filter(cdc => cdc.lat != null && cdc.lng != null && Number.isFinite(Number(cdc.lat)) && Number.isFinite(Number(cdc.lng))).map(cdc => (
         <CdcMapMarker key={cdc.id} cdcId={cdc.id} title={cdc.name} alt={`CDC: ${cdc.name}`} lat={cdc.lat} lng={cdc.lng} icon={PUBLIC_CDC_ICON}>
-          <Popup><div className="space-y-1 text-sm"><strong>{cdc.name}</strong><p>{row.barangay}</p><p>{cdc.address || 'Address not recorded'}</p><p>Recorded capacity: {formatNumber(cdc.capacity)}</p><p>{cdc.operating_days} {cdc.operating_hours}</p><button type="button" className="font-semibold text-blue-700" onClick={() => onSelect(row.key)}>View barangay summary</button></div></Popup>
+          <Popup>
+            <div className="space-y-1.5 text-sm">
+              <strong>{cdc.name}</strong>
+              <p className="text-xs text-slate-500">Barangay {row.barangay}</p>
+              <span className={`inline-block rounded-full border px-2 py-0.5 text-[11px] font-bold ${getRecognitionBadgeInfo(cdc).pillClass}`}>
+                {getRecognitionBadgeInfo(cdc).label}
+              </span>
+              <p className="text-xs">{cdc.address || 'Address not recorded'}</p>
+              <p className="text-xs">Recorded capacity: <strong>{formatNumber(cdc.capacity)}</strong>{cdc.enrollment != null ? ` · Enrolled: ${formatNumber(cdc.enrollment)}` : ''}</p>
+              <p className="text-xs text-slate-500">{cdc.operating_days} {cdc.operating_hours}</p>
+              <button type="button" className="font-semibold text-blue-700" onClick={() => onSelect(row.key)}>View barangay summary →</button>
+            </div>
+          </Popup>
         </CdcMapMarker>
       )))}
       </CdcMarkerCluster>
@@ -387,6 +399,13 @@ function LandingPage() {
               </div>
             </div>
             {loadError && <div className="lp-error" role="status">Could not refresh data. Please try again.{publicRows.length > 0 && ' Previously loaded data is shown below.'}</div>}
+            <div className="lp-legend border-b border-slate-200 bg-slate-50/90" aria-label="Map legend">
+              <div className="lp-legend-swatches">
+                <span className="lp-legend-title">ENROLLMENT COVERAGE</span>
+                <Legend color="#be123c" label="Low" /><Legend color="#d97706" label="Needs attention" /><Legend color="#0f766e" label="Higher" /><Legend color="#d8e0ea" label="No validated data" /><Legend color="#1d4ed8" label="CDC location" />
+              </div>
+              <p className="lp-legend-note">Zoom in to view all 33 barangay names clearly. Click any center pin to inspect ECCD Recognition status.</p>
+            </div>
             <div className="lp-map-grid">
               <div className="lp-map-canvas" aria-label="Lucena barangay coverage map">
                 <PublicBarangayMap
@@ -403,6 +422,23 @@ function LandingPage() {
                 <p className="lp-eyebrow">BARANGAY SNAPSHOT</p>
                 <h3>{selectedBarangay?.barangay || 'Lucena City'}</h3>
                 <div className="lp-coverage-status"><span style={{ backgroundColor: getSignalTone(selectedBarangay?.needScore, selectedBarangay?.hasCurrentBasis).fill }} />{selectedBarangay?.signalLabel || 'No available data'}</div>
+                {selectedBarangay?.coverageRate34 != null ? (
+                  <div className="mt-2">
+                    <div className="flex items-center justify-between text-xs font-bold text-slate-600">
+                      <span>Recorded Coverage Progress</span>
+                      <span className="text-[#0f4b94]">{formatPercent(selectedBarangay.coverageRate34)}</span>
+                    </div>
+                    <div className="mt-1 h-2 w-full overflow-hidden rounded-full bg-slate-200">
+                      <div
+                        className="h-full rounded-full transition-all"
+                        style={{
+                          width: `${Math.min(100, Number(selectedBarangay.coverageRate34 || 0))}%`,
+                          backgroundColor: getSignalTone(selectedBarangay?.needScore, selectedBarangay?.hasCurrentBasis).fill,
+                        }}
+                      />
+                    </div>
+                  </div>
+                ) : null}
                 <dl className="lp-small-metrics">
                   <SmallMetric label="Children Aged 3-4" value={formatNumber(selectedBarangay?.children34)} />
                   <SmallMetric label="CDC enrollment" value={formatNumber(selectedBarangay?.publicCdcEnrollment34)} />
@@ -413,18 +449,34 @@ function LandingPage() {
                 <div className="lp-centers">
                   <h4>Centers in this barangay <span>{selectedBarangay?.locations?.length || 0}</span></h4>
                   <div className="lp-center-list">
-                    {(selectedBarangay?.locations || []).map(cdc => <button type="button" key={cdc.id} className="lp-center lp-center-button" disabled={cdc.lat == null || cdc.lng == null || !Number.isFinite(Number(cdc.lat)) || !Number.isFinite(Number(cdc.lng))} onClick={() => setFocusRequest({ id: cdc.id })} aria-label={`Show ${cdc.name} on map`}><Icon name="home" /><div><strong>{cdc.name}</strong><p>{cdc.address || 'Address not recorded'}</p><small>Recorded capacity: {formatNumber(cdc.capacity)} · Show on map</small></div></button>)}
+                    {(selectedBarangay?.locations || []).map(cdc => {
+                      const rec = getRecognitionBadgeInfo(cdc);
+                      const cap = Number(cdc.capacity || 0);
+                      const enr = Number(cdc.enrollment || 0);
+                      const fillPct = cap > 0 ? Math.min(100, Math.round((enr / cap) * 100)) : 0;
+                      return (
+                        <button type="button" key={cdc.id} className="lp-center lp-center-button" disabled={cdc.lat == null || cdc.lng == null || !Number.isFinite(Number(cdc.lat)) || !Number.isFinite(Number(cdc.lng))} onClick={() => setFocusRequest({ id: cdc.id })} aria-label={`Show ${cdc.name} on map`}>
+                          <Icon name="home" />
+                          <div className="min-w-0 flex-1">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <strong>{cdc.name}</strong>
+                              <span className={`inline-block rounded-full border px-2 py-0.5 text-[10px] font-bold ${rec.pillClass}`}>{rec.shortLabel}</span>
+                            </div>
+                            <p>{cdc.address || 'Address not recorded'}</p>
+                            <small>Capacity: {formatNumber(enr)} / {formatNumber(cap)} slots ({fillPct}%) · Show on map</small>
+                            {cap > 0 ? (
+                              <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-slate-200">
+                                <div className={`h-full rounded-full ${fillPct >= 100 ? 'bg-rose-600' : fillPct >= 85 ? 'bg-amber-500' : 'bg-emerald-500'}`} style={{ width: `${fillPct}%` }} />
+                              </div>
+                            ) : null}
+                          </div>
+                        </button>
+                      );
+                    })}
                     {!selectedBarangay?.locations?.length && <p className="lp-empty">No CDC registered in this barangay.</p>}
                   </div>
                 </div>
               </aside>
-            </div>
-            <div className="lp-legend" aria-label="Map legend">
-              <div className="lp-legend-swatches">
-                <span className="lp-legend-title">ENROLLMENT COVERAGE</span>
-                <Legend color="#be123c" label="Low" /><Legend color="#d97706" label="Needs attention" /><Legend color="#0f766e" label="Higher" /><Legend color="#d8e0ea" label="No validated data" /><Legend color="#1d4ed8" label="CDC location" />
-              </div>
-              <p className="lp-legend-note">Numbered circles group nearby CDCs. Select a center from the list to open it directly.</p>
             </div>
           </div>
           <div className="lp-basis"><PopulationBasisNotice rows={publicRows} /></div>

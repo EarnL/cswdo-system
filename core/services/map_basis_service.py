@@ -75,6 +75,10 @@ def shared_map_rows(academic_year=None):
                 'locations': [{'id': c.id, 'name': c.name, 'address': c.address,
                                'lat': c.latitude, 'lng': c.longitude,
                                'capacity': c.effective_capacity or c.max_capacity or 0,
+                               'enrollment': c.current_enrollment or 0,
+                               'is_accredited': bool(c.is_accredited),
+                               'accreditation_status': c.accreditation_status or 'pending',
+                               'recognition_level': c.recognition_level or '',
                                'operating_days': c.operating_days, 'operating_hours': c.operating_hours}
                               for c in cdcs],
             },
