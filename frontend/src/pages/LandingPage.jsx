@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Popup, GeoJSON, MapContainer, TileLayer, useMap } from 'react-leaflet';
+import { Popup, GeoJSON, MapContainer, useMap } from 'react-leaflet';
 import L from 'leaflet';
 import api from '../api';
 import { refreshData } from '../dataCache';
@@ -9,6 +9,7 @@ import { installPublicMapGestures } from '../components/publicMapGestures';
 import PopulationBasisNotice from '../components/PopulationBasisNotice';
 import CdcMarkerCluster, { CdcMapMarker } from '../components/CdcMarkerCluster';
 import lucenaBarangays from '../data/lucenaBarangays_simplified.json';
+import { BarangayNameLabelsLayer, MapBasemapLayer, MapBasemapToggle } from '../components/LucenaMapLayers';
 import { escapeHtml } from '../utils/htmlEscape';
 import 'leaflet/dist/leaflet.css';
 import './LandingPage.css';
@@ -106,7 +107,7 @@ const buildBarangayPopupHtml = (row) => {
   `;
 };
 
-function PublicBarangayMap({ rows, selectedKey, onSelect, focusRequest }) {
+function PublicBarangayMap({ rows, selectedKey, selectedBarangayName, onSelect, focusRequest, mapStyle = 'street', showLabels = true }) {
   const geoJsonRef = useRef(null);
   const selectedKeyRef = useRef(selectedKey);
   selectedKeyRef.current = selectedKey;
@@ -165,10 +166,7 @@ function PublicBarangayMap({ rows, selectedKey, onSelect, focusRequest }) {
     >
       <FitMapToLucena />
       <PublicMapGestures />
-      <TileLayer
-        attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
-        url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
-      />
+      <MapBasemapLayer mapStyle={mapStyle} />
       <GeoJSON
         ref={geoJsonRef}
         key={`public-map-rows-${rows.length}`}
@@ -204,6 +202,13 @@ function PublicBarangayMap({ rows, selectedKey, onSelect, focusRequest }) {
           });
         }}
       />
+      {showLabels ? (
+        <BarangayNameLabelsLayer
+          selectedBarangayName={selectedBarangayName}
+          darkBasemap={mapStyle === 'satellite'}
+          compact
+        />
+      ) : null}
       <CdcMarkerCluster focusRequest={focusRequest}>
       {rows.flatMap(row => (row.locations || []).filter(cdc => cdc.lat != null && cdc.lng != null && Number.isFinite(Number(cdc.lat)) && Number.isFinite(Number(cdc.lng))).map(cdc => (
         <CdcMapMarker key={cdc.id} cdcId={cdc.id} title={cdc.name} alt={`CDC: ${cdc.name}`} lat={cdc.lat} lng={cdc.lng} icon={PUBLIC_CDC_ICON}>
@@ -222,6 +227,8 @@ function LandingPage() {
   const [focusRequest, setFocusRequest] = useState(null);
   const [refreshKey, setRefreshKey] = useState(0);
   const [loadError, setLoadError] = useState(false);
+  const [mapStyle, setMapStyle] = useState('street');
+  const [showLabels, setShowLabels] = useState(true);
 
   useEffect(() => {
     let active = true;
@@ -366,12 +373,31 @@ function LandingPage() {
                   {[...rows].sort((a, b) => a.barangay.localeCompare(b.barangay)).map(row => <option key={row.key} value={row.key}>{row.barangay}</option>)}
                 </select>
               </label>
-              <button type="button" disabled={loading} onClick={refreshData(() => setRefreshKey(key => key + 1))} className="lp-refresh"><Icon name="refresh" />{loading ? 'Refreshing…' : 'Refresh data'}</button>
+              <div className="flex flex-wrap items-center gap-2">
+                <MapBasemapToggle mapStyle={mapStyle} onChange={setMapStyle} />
+                <button
+                  type="button"
+                  aria-pressed={showLabels}
+                  onClick={() => setShowLabels((v) => !v)}
+                  className={`rounded-xl border px-3 py-1.5 text-xs font-bold transition ${showLabels ? 'border-[#0f4b94] bg-sky-50 text-[#0f4b94]' : 'border-slate-200 bg-white text-slate-600'}`}
+                >
+                  {showLabels ? 'Labels On' : 'Labels Off'}
+                </button>
+                <button type="button" disabled={loading} onClick={refreshData(() => setRefreshKey(key => key + 1))} className="lp-refresh"><Icon name="refresh" />{loading ? 'Refreshing…' : 'Refresh data'}</button>
+              </div>
             </div>
             {loadError && <div className="lp-error" role="status">Could not refresh data. Please try again.{publicRows.length > 0 && ' Previously loaded data is shown below.'}</div>}
             <div className="lp-map-grid">
               <div className="lp-map-canvas" aria-label="Lucena barangay coverage map">
-                <PublicBarangayMap rows={rows} selectedKey={selectedBarangay?.key || ''} onSelect={setSelectedKey} focusRequest={focusRequest} />
+                <PublicBarangayMap
+                  rows={rows}
+                  selectedKey={selectedBarangay?.key || ''}
+                  selectedBarangayName={selectedBarangay?.barangay || ''}
+                  onSelect={setSelectedKey}
+                  focusRequest={focusRequest}
+                  mapStyle={mapStyle}
+                  showLabels={showLabels}
+                />
               </div>
               <aside className="lp-barangay-panel" aria-label="Selected barangay details" aria-live="polite">
                 <p className="lp-eyebrow">BARANGAY SNAPSHOT</p>

@@ -39,6 +39,7 @@ from core.views.interaction_view import InteractionObservationViewSet
 from core.views.curriculum_view import CurriculumDistributionViewSet, CurriculumGuideViewSet, CurriculumPlanViewSet, ChildAssessmentRecordViewSet, StaffScheduleViewSet
 from core.views.user_management_view import UserManagementViewSet
 from core.views.accreditation_request_view import AccreditationRequestViewSet
+from core.views.cdc_registration_view import CDCRegistrationRequestViewSet
 from core.views.special_needs_view import SpecialNeedsAssessmentViewSet
 
 from core.views.heatmap_view import heatmap_data, public_map_data
@@ -111,6 +112,7 @@ router.register(r'child-assessment-records', ChildAssessmentRecordViewSet, basen
 router.register(r'staff-schedules', StaffScheduleViewSet, basename='staff-schedules')
 router.register(r'users', UserManagementViewSet, basename='users')
 router.register(r'accreditation-requests', AccreditationRequestViewSet, basename='accreditation-requests')
+router.register(r'cdc-registrations', CDCRegistrationRequestViewSet, basename='cdc-registrations')
 router.register(r'special-needs-assessments', SpecialNeedsAssessmentViewSet, basename='special-needs-assessments')
 
 

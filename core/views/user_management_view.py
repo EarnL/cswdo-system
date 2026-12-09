@@ -12,7 +12,7 @@ User = get_user_model()
 
 
 class UserManagementViewSet(viewsets.ModelViewSet):
-    queryset = User.objects.select_related('created_by').prefetch_related('assigned_cdcs__barangay').order_by('username')
+    queryset = User.objects.select_related('created_by', 'barangay').prefetch_related('assigned_cdcs__barangay').order_by('username')
     serializer_class = UserManagementSerializer
     permission_classes = [IsAuthenticated]
 

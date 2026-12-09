@@ -69,6 +69,13 @@ class MyTokenObtainPairSerializer(TokenObtainPairSerializer):
             target_id=user.id,
         )
 
+        # For Barangay Official users, attach their assigned barangay automatically
+        if role == 'barangay' and getattr(user, 'barangay', None):
+            data['selected_barangay'] = {
+                'id': user.barangay.id,
+                'name': user.barangay.name,
+            }
+
         # For CDW users, get their assigned barangays and set default if only one
         if role == 'cdw':
             cdcs = CDC.objects.filter(assigned_cdw=user).select_related('barangay')

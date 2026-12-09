@@ -82,6 +82,67 @@ class NotificationService:
         )
 
     @classmethod
+    def notify_cdc_registration_submitted(cls, registration) -> None:
+        User = get_user_model()
+        for user in User.objects.filter(role='staff', is_active=True):
+            cls.upsert_notification(
+                user,
+                f'cdc_registration_{registration.id}_staff_review',
+                'New Barangay CDC Registration',
+                f'{registration.cdc_name} ({registration.barangay.name}) was submitted by the Barangay for verification.',
+                'high',
+                'accreditation',
+                '/staff/cdc-registrations',
+            )
+
+    @classmethod
+    def notify_cdc_registration_verified(cls, registration) -> None:
+        User = get_user_model()
+        for user in User.objects.filter(role='admin', is_active=True):
+            cls.upsert_notification(
+                user,
+                f'cdc_registration_{registration.id}_admin_approval',
+                'CDC Registration Ready for Approval',
+                f'{registration.cdc_name} ({registration.barangay.name}) passed staff verification and awaits admin approval.',
+                'high',
+                'accreditation',
+                '/admin/cdc-registrations',
+            )
+
+    @classmethod
+    def notify_cdc_registration_returned(cls, registration) -> None:
+        if not registration.submitted_by:
+            return
+        cls.upsert_notification(
+            registration.submitted_by,
+            f'cdc_registration_{registration.id}_barangay_revision',
+            'CDC Registration Returned for Revision',
+            f'{registration.cdc_name} needs updates before CSWDO approval. Please review remarks.',
+            'high',
+            'accreditation',
+            '/barangay/registrations',
+        )
+
+    @classmethod
+    def notify_cdc_registration_decided(cls, registration) -> None:
+        if not registration.submitted_by:
+            return
+        approved = registration.status == 'approved'
+        cls.upsert_notification(
+            registration.submitted_by,
+            f'cdc_registration_{registration.id}_barangay_decision',
+            'CDC Registration Approved' if approved else 'CDC Registration Rejected',
+            (
+                f'{registration.cdc_name} has been officially registered by CSWDO Admin.'
+                if approved
+                else f'{registration.cdc_name} registration was rejected by CSWDO Admin.'
+            ),
+            'medium' if approved else 'high',
+            'accreditation',
+            '/barangay/registrations',
+        )
+
+    @classmethod
     def notify_accreditation_decided(cls, accreditation_request: AccreditationRequest) -> None:
         if not accreditation_request.cdc.assigned_cdw:
             return

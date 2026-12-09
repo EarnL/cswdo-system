@@ -60,6 +60,10 @@ const StudentProfilesPage = lazy(() => import('./pages/StudentProfilesPage'));
 const AddChildPage = lazy(() => import('./pages/AddChildPage'));
 const StudentAssessmentResultsPage = lazy(() => import('./pages/StudentAssessmentResultsPage'));
 const HealthCheckupRecordsPage = lazy(() => import('./pages/HealthCheckupRecordsPage'));
+const BarangayDashboardPage = lazy(() => import('./pages/BarangayDashboardPage'));
+const BarangayCDCRegistrationPage = lazy(() => import('./pages/BarangayCDCRegistrationPage'));
+const BarangayCentersPage = lazy(() => import('./pages/BarangayCentersPage'));
+const CDCRegistrationReviewPage = lazy(() => import('./pages/CDCRegistrationReviewPage'));
 
 function AnimatedPage({ children }) {
   const location = useLocation();
@@ -150,6 +154,7 @@ function App() {
                   <Route path="regular-programs/:programSection/:recordId" element={<RegularProgramDetailPage />} />
                   <Route path="curriculum-assessment" element={<CDCCurriculumPage />} />
                   <Route path="cdc-registration" element={<CDCRegistrationForm />} />
+                  <Route path="cdc-registrations" element={<CDCRegistrationReviewPage />} />
                   <Route path="snp" element={<SNPPage />} />
                   <Route path="profile" element={<MyProfile />} />
                   <Route path="dashboard" element={<Navigate to="/admin" replace />} />
@@ -254,6 +259,7 @@ function App() {
                   <Route path="curriculum-assessment" element={<CDCCurriculumPage />} />
                   <Route path="national-benchmark" element={<NationalBenchmarkPage />} />
                   <Route path="accreditation" element={<AccreditationPage />} />
+                  <Route path="cdc-registrations" element={<CDCRegistrationReviewPage />} />
                   <Route path="profile" element={<MyProfile />} />
                   <Route path="notifications" element={<NotificationsPage />} />
                 </Route>
@@ -275,6 +281,25 @@ function App() {
                   <Route path="population-map" element={<PopulationMapPage />} />
                   <Route path="service-coverage" element={<ServiceGapAnalyticsPage />} />
                   <Route path="*" element={<Navigate to="/planning" replace />} />
+                </Route>
+
+                {/* BARANGAY OFFICIAL (nested under persistent RoleLayout) */}
+                <Route
+                  path="/barangay"
+                  element={
+                    <RequireRole auth={auth} allowedRoles={['barangay']}>
+                      <RoleLayout role="barangay" />
+                    </RequireRole>
+                  }
+                >
+                  <Route index element={<BarangayDashboardPage />} />
+                  <Route path="register-cdc" element={<BarangayCDCRegistrationPage />} />
+                  <Route path="registrations" element={<CDCRegistrationReviewPage />} />
+                  <Route path="registrations/:regId/edit" element={<BarangayCDCRegistrationPage />} />
+                  <Route path="centers" element={<BarangayCentersPage />} />
+                  <Route path="notifications" element={<NotificationsPage />} />
+                  <Route path="profile" element={<MyProfile />} />
+                  <Route path="*" element={<Navigate to="/barangay" replace />} />
                 </Route>
 
                 {/* FALLBACK 404 */}

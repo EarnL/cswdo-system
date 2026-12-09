@@ -31,34 +31,46 @@ def add_years(value, years):
         return value.replace(month=2, day=28, year=value.year + years)
 
 
-def build_grant_to_operate_pdf(request_obj, certificate_number, issued_on):
+def build_grant_to_operate_pdf(request_obj, certificate_number, issued_on, validity_years=3, expiry_date=None):
     cdc = request_obj.cdc
     mayor_name = 'MARK DON VICTOR B. ALCALA'
     address = cdc.address or f'{cdc.barangay.name}, Lucena City, Quezon'
+    level_text = request_obj.eligibility_result or 'Level 1 Recognition - Satisfactory Rating'
+    score_line = f'Assessment Score: {request_obj.total_score or 0} / {request_obj.max_score or 210} ({float(request_obj.percentage or 0):.1f}%)'
+    expiry_line = (
+        f'Valid for {validity_years} Year{"s" if validity_years != 1 else ""} (Until {expiry_date.strftime("%B %d, %Y")})'
+        if expiry_date
+        else f'Valid for {validity_years} Years'
+    )
     lines = [
         'Republic of the Philippines',
         'CITY GOVERNMENT OF LUCENA',
-        "Office of the City Mayor",
+        'Office of the City Mayor — CSWDO',
         'Lucena City, Quezon, Philippines',
         '',
         f'Certificate No. {certificate_number}',
         '',
-        'GRANT TO OPERATE',
+        'CERTIFICATE OF RECOGNITION',
+        '(ECCD Council Standards for Center-Based Programs)',
         '',
-        'is hereby issued to',
+        'is hereby conferred upon',
         '',
         cdc.name.upper(),
         address,
         '',
-        'for compliance to requirements set by the ECCD Council for Center-Based Programs',
-        'for 0 to 4 Years Old Children.',
+        level_text,
+        score_line,
+        expiry_line,
+        '',
+        'for demonstrating compliance with the Early Childhood Care and Development (ECCD)',
+        'Council Standards and Guidelines for 0 to 4 Years Old Filipino Children.',
         '',
         f'Given this {issued_on.day} day of {issued_on.strftime("%B")}, {issued_on.year}',
         'in Lucena City, Quezon, Philippines.',
         '',
         '',
         mayor_name,
-        'City/Municipal Mayor',
+        'City Mayor',
     ]
     return ReportFileService._build_pdf_from_pages([lines])
 
@@ -111,6 +123,10 @@ class AccreditationRequestViewSet(viewsets.ModelViewSet):
         user = self.request.user
         if user.role == 'cdw':
             return queryset.filter(cdc__assigned_cdw=user)
+        if user.role == 'barangay':
+            if user.barangay_id:
+                return queryset.filter(cdc__barangay_id=user.barangay_id)
+            return queryset.none()
         if user.role in ['staff', 'admin']:
             return queryset
         return queryset.none()
@@ -334,7 +350,9 @@ class AccreditationRequestViewSet(viewsets.ModelViewSet):
         if decision == 'approved':
             issued_on = timezone.localdate()
             certificate_number = build_grant_to_operate_number(cdc, issued_on)
-            expiry_date = add_years(issued_on, 3)
+            validity_years = scores.get('validity_years') or 3
+            recognition_level_short = scores.get('recognition_level_short') or 'Level 1'
+            expiry_date = add_years(issued_on, validity_years)
             cdc.accreditation_status = 'accredited'
             cdc.is_accredited = True
             cdc.accreditation_date = issued_on
@@ -342,6 +360,7 @@ class AccreditationRequestViewSet(viewsets.ModelViewSet):
             cdc.accreditation_notes = remarks or item.staff_remarks
             cdc.license_number = certificate_number
             cdc.license_expiry_date = expiry_date
+            cdc.recognition_level = recognition_level_short
             cdc.save(update_fields=[
                 'accreditation_status',
                 'is_accredited',
@@ -350,6 +369,7 @@ class AccreditationRequestViewSet(viewsets.ModelViewSet):
                 'accreditation_notes',
                 'license_number',
                 'license_expiry_date',
+                'recognition_level',
                 'updated_at',
             ])
             permit_type = 'renewal' if cdc.permit_records.exists() else 'initial'
@@ -361,22 +381,22 @@ class AccreditationRequestViewSet(viewsets.ModelViewSet):
                 issued_on=issued_on,
                 expires_on=expiry_date,
                 is_temporary=False,
-                notes=f'Grant to Operate issued through accreditation request REQ-{item.id:04d}. {remarks or item.staff_remarks}',
+                notes=f'Certificate of Recognition ({recognition_level_short} · {validity_years} yrs) issued via REQ-{item.id:04d}. {remarks or item.staff_remarks}',
                 issued_by=request.user,
             )
             authority_document = AuthorityDocument.objects.create(
                 cdc=cdc,
                 document_type='authority_to_operate',
-                title='Grant to Operate',
+                title=f'Certificate of Recognition ({recognition_level_short})',
                 document_number=certificate_number,
                 issued_on=issued_on,
                 expires_on=expiry_date,
-                notes='Automatically generated after CSWDO Admin approval of accreditation result.',
+                notes=f'Automatically generated after CSWDO Admin approval ({scores["eligibility_result"]}, valid {validity_years} years).',
                 verified_by=request.user,
             )
             authority_document.file.save(
-                f'grant_to_operate_{certificate_number}.pdf',
-                ContentFile(build_grant_to_operate_pdf(item, certificate_number, issued_on)),
+                f'certificate_of_recognition_{certificate_number}.pdf',
+                ContentFile(build_grant_to_operate_pdf(item, certificate_number, issued_on, validity_years, expiry_date)),
                 save=True,
             )
         else:

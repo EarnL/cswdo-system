@@ -46,9 +46,24 @@ class HardeningTests(TestCase):
 
     def prepare(self):
         for section in SECTIONS:
-            PreOpeningRequirement.objects.create(cdc=self.cdc, section=section['key'],
-                data={key: '30' if key == 'capacity' else 'Prepared' for key, _, _ in section['fields']},
-                evidence='preparation.pdf' if section['key'] == 'documents' else '')
+            sample_data = {}
+            for field in section['fields']:
+                if field['kind'] == 'checkbox_group':
+                    sample_data[field['key']] = [field['options'][0]]
+                elif field['kind'] == 'number':
+                    sample_data[field['key']] = '30'
+                elif field['kind'] == 'date':
+                    sample_data[field['key']] = '2026-01-15'
+                elif field['kind'] == 'select':
+                    sample_data[field['key']] = field['options'][0]
+                else:
+                    sample_data[field['key']] = 'Prepared'
+            PreOpeningRequirement.objects.create(
+                cdc=self.cdc,
+                section=section['key'],
+                data=sample_data,
+                evidence=f"{section['key']}_preparation.pdf",
+            )
 
     def request_record(self, status='pending_review', compliance='yes'):
         checklist = get_accreditation_checklist()

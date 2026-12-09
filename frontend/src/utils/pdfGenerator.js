@@ -35,6 +35,12 @@ export async function generateGrantToOperatePDF(request, options = {}) {
   const certificateNumber = request?.certificate_number || `GTO-LCN-${dateParts.year}-${String(request?.cdc || request?.id || 0).padStart(4, '0')}`;
   const cdcName = request?.cdc_name || 'Registered Child Development Center';
   const address = request?.cdc_address || `${request?.barangay_name || ''} Lucena City, Quezon`.trim();
+  const recognitionLevel = request?.eligibility_result || 'Level 1 Recognition - Satisfactory Rating';
+  const totalScore = request?.total_score ?? 0;
+  const maxScore = request?.max_score ?? 210;
+  const percentage = request?.percentage != null ? Number(request.percentage).toFixed(1) : '0.0';
+  const validityYears = request?.validity_years || (totalScore >= 201 ? 5 : totalScore >= 180 ? 4 : 3);
+  const expiresLabel = request?.grant_expires_on ? formatDate(request.grant_expires_on) : `${validityYears} years from issuance`;
 
   const htmlContent = `
     <!DOCTYPE html>
@@ -149,13 +155,14 @@ export async function generateGrantToOperatePDF(request, options = {}) {
         </header>
 
         <div class="cert-no">Certificate No. ${escapeHtml(certificateNumber)}</div>
-        <h1>Grant to Operate</h1>
-        <p class="lead">is hereby issued to</p>
+        <h1>Certificate of Recognition</h1>
+        <p class="lead">is hereby conferred upon</p>
         <div class="name">${escapeHtml(cdcName)}</div>
         <div class="address">${escapeHtml(address)}</div>
         <p class="body">
-          for compliance to requirements set by the ECCD Council for Center-Based Programs
-          for 0 to 4 Years Old Children.
+          <strong>${escapeHtml(recognitionLevel)}</strong><br />
+          Assessment Score: ${escapeHtml(totalScore)} / ${escapeHtml(maxScore)} (${escapeHtml(percentage)}%) · Valid for ${escapeHtml(validityYears)} Years (Until ${escapeHtml(expiresLabel)})<br />
+          for compliance with the Standards and Guidelines set by the Early Childhood Care and Development (ECCD) Council for Center-Based Programs for 0 to 4 Years Old Filipino Children.
         </p>
         <p class="given">
           Given this ${escapeHtml(dateParts.day)} day of ${escapeHtml(dateParts.month)}, ${escapeHtml(dateParts.year)}
@@ -163,10 +170,10 @@ export async function generateGrantToOperatePDF(request, options = {}) {
         </p>
         <section class="signature">
           <div class="mayor">${escapeHtml(mayorName)}</div>
-          <div class="role">City/Municipal Mayor</div>
+          <div class="role">City Mayor</div>
         </section>
         <footer class="footer">
-          This printable Grant to Operate was automatically generated and stored in the CDC accreditation record.
+          Official ECCD Council Recognition Certificate generated and stored in the CSWDO Lucena City accreditation record.
         </footer>
       </main>
     </body>

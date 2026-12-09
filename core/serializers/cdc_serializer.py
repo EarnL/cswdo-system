@@ -116,7 +116,7 @@ class CDCSerializer(serializers.ModelSerializer):
     def _is_external_monitor_role(self):
         request = self.context.get('request')
         user = getattr(request, 'user', None)
-        return bool(user and getattr(user, 'role', None) in ('cho', 'planning', 'city_planning'))
+        return bool(user and getattr(user, 'role', None) in ('cho', 'planning', 'city_planning', 'barangay'))
 
     def _serialize_latest(self, manager, serializer_class):
         instance = self._first(manager)

@@ -3,9 +3,9 @@ import { render, screen, fireEvent, waitFor, act } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom';
 import CDCRegistrationForm, { insideBarangay } from './CDCRegistrationForm';
 import api from '../api';
-jest.mock('leaflet', () => ({ geoJSON: () => ({getBounds: () => ({})}) }));
+jest.mock('leaflet', () => ({ geoJSON: () => ({ getBounds: () => ({ isValid: () => false, getCenter: () => ({ lat: 13.94, lng: 121.61 }) }) }), divIcon: () => ({}) }));
 jest.mock('../api', () => ({get: jest.fn(), post: jest.fn()}));
-jest.mock('react-leaflet', () => ({ MapContainer: ({children}) => <div>{children}</div>, TileLayer: () => null, GeoJSON: () => null, Marker: () => null, Tooltip: () => null, useMap: () => ({ fitBounds: jest.fn() }), useMapEvents: jest.fn() }));
+jest.mock('react-leaflet', () => ({ MapContainer: ({children}) => <div>{children}</div>, Pane: ({children}) => <div>{children}</div>, TileLayer: () => null, GeoJSON: () => null, Marker: () => null, Tooltip: () => null, useMap: () => ({ fitBounds: jest.fn() }), useMapEvents: jest.fn() }));
 test('polygon check excludes concave gaps and holes', () => {
   const geometry = {type:'Polygon',coordinates:[[[0,0],[4,0],[4,1],[1,1],[1,4],[0,4],[0,0]]]};
   expect(insideBarangay([3,3],geometry)).toBe(false);

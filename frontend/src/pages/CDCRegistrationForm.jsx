@@ -1,10 +1,11 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { MapContainer, TileLayer, GeoJSON, Marker, Tooltip, useMap, useMapEvents } from 'react-leaflet';
+import { MapContainer, GeoJSON, Marker, Tooltip, useMap, useMapEvents } from 'react-leaflet';
 import L from 'leaflet';
 import api from '../api';
 import { beginRequest, endRequest } from '../requestActivity';
 import AppIcon from '../components/AppIcon';
+import { BarangayNameLabelsLayer, MapBasemapLayer, MapBasemapToggle } from '../components/LucenaMapLayers';
 import lucenaBarangays from '../data/lucenaBarangays_simplified.json';
 
 const initialFormData = {
@@ -137,6 +138,11 @@ function CDCRegistrationForm() {
   const [mapCenter, setMapCenter] = useState(DEFAULT_MAP_CENTER);
   const [locationSearch, setLocationSearch] = useState('');
   const [locationSearchStatus, setLocationSearchStatus] = useState('');
+  const [mapStyle, setMapStyle] = useState('satellite');
+  const [createCdwNow, setCreateCdwNow] = useState(false);
+  const [cdwAccount, setCdwAccount] = useState({ first_name: '', last_name: '', username: '', email: '', password: '' });
+  const [createdCredentials, setCreatedCredentials] = useState(null);
+  const [copiedCreds, setCopiedCreds] = useState(false);
 
   const [searchTarget, setSearchTarget] = useState(null);
 
@@ -382,11 +388,24 @@ function CDCRegistrationForm() {
         setMessage('Center updated.');
         navigate(`/admin/daycare-centers/${cdcId}`);
       } else {
-        await api.post('/cdcs/', payload);
+        if (createCdwNow) {
+          payload.create_cdw_account = cdwAccount;
+        }
+        const response = await api.post('/cdcs/', payload);
         setScheduleStart(''); setScheduleEnd('');
-        setMessage('Center registered successfully.');
+        setMessage(createCdwNow ? 'Center registered and new CDW account created!' : 'Center registered successfully.');
+        if (response.data?.created_cdw_account) {
+          setCreatedCredentials({
+            ...response.data.created_cdw_account,
+            password: cdwAccount.password,
+            cdc_name: response.data.name || formData.name,
+          });
+          setCopiedCreds(false);
+        }
         setFormData(initialFormData);
         setMapPosition(null);
+        setCreateCdwNow(false);
+        setCdwAccount({ first_name: '', last_name: '', username: '', email: '', password: '' });
         setStep(0);
         setSameContact(false);
       }
@@ -436,6 +455,29 @@ function CDCRegistrationForm() {
 
       <nav aria-label="Registration steps" className="my-4 grid grid-cols-2 gap-2 sm:grid-cols-4">{steps.map((label,index) => <div key={label} aria-current={index === step ? 'step' : undefined} className={`rounded-xl border px-3 py-3 text-sm font-semibold ${index === step ? 'border-blue-600 bg-blue-50 text-blue-700' : 'border-slate-200 bg-white text-slate-500'}`}>{index + 1}. {label}</div>)}</nav>
       {message && <div role="status" className="my-3 rounded-xl border border-blue-200 bg-blue-50 p-3 text-sm">{message}</div>}
+      {createdCredentials ? (
+        <div className="my-3 rounded-2xl border-2 border-emerald-400 bg-emerald-50 p-5 shadow-sm">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <p className="text-xs font-black uppercase tracking-wider text-emerald-800">CDW Account Ready (Role Locked: CDW)</p>
+              <p className="mt-1 text-base font-black text-emerald-950">{createdCredentials.cdc_name}</p>
+              <p className="mt-1 text-xs text-slate-700">
+                Username: <strong className="font-mono text-[#0f4b94]">{createdCredentials.username}</strong> · Temporary Password: <strong className="font-mono text-emerald-700">{createdCredentials.password}</strong>
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                navigator.clipboard?.writeText?.(`CSWDO CDW Account\nCenter: ${createdCredentials.cdc_name}\nUsername: ${createdCredentials.username}\nPassword: ${createdCredentials.password}`);
+                setCopiedCreds(true);
+              }}
+              className="rounded-xl bg-emerald-700 px-4 py-2 text-xs font-black text-white hover:bg-emerald-800"
+            >
+              {copiedCreds ? '✓ Copied' : 'Copy Credentials'}
+            </button>
+          </div>
+        </div>
+      ) : null}
       <form id="registration-step" noValidate onSubmit={handleSubmit} className="mt-4 grid gap-4">
         {step === 0 && <>
         <FormSection icon="building" title="Basic Information">
@@ -486,18 +528,38 @@ function CDCRegistrationForm() {
                     Search
                   </button>
                 </div>
-                <p className="mb-3 text-xs font-semibold text-slate-500">Click or drag the pin to mark the exact CDC location.</p>
+                <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-xs font-semibold text-slate-600">Switch to <strong>Satellite</strong> view to locate the exact CDC building roof, then click or drag the pin inside <strong>{selectedBarangay?.name ? `Barangay ${selectedBarangay.name}` : 'your selected barangay'}</strong>.</p>
+                  <MapBasemapToggle mapStyle={mapStyle} onChange={setMapStyle} />
+                </div>
                 <MapContainer
                   center={mapPosition || DEFAULT_MAP_CENTER}
-                  zoom={13}
-                  style={{ height: '320px', width: '100%' }}
+                  zoom={14}
+                  maxZoom={19}
+                  style={{ height: '420px', width: '100%' }}
                   bounds={LUCENA_BOUNDS}
                 >
-                  <TileLayer
-                    attribution='&copy; OpenStreetMap contributors'
-                    url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+                  <MapBasemapLayer mapStyle={mapStyle} />
+                  <GeoJSON
+                    key={`admin-reg-geo-${selectedBarangay?.name || ''}-${mapStyle}`}
+                    data={lucenaBarangays}
+                    style={(feature) => {
+                      const isSel = Boolean(
+                        selectedBarangay?.name
+                        && normalizeBarangayName(feature?.properties?.brgy_name) === normalizeBarangayName(selectedBarangay.name),
+                      );
+                      return {
+                        color: isSel ? '#facc15' : mapStyle === 'satellite' ? '#93c5fd' : '#2563eb',
+                        weight: isSel ? 3.5 : 1.2,
+                        fillColor: isSel ? '#2563eb' : '#0f172a',
+                        fillOpacity: isSel ? 0.14 : selectedBarangay?.name ? 0.20 : 0.05,
+                      };
+                    }}
                   />
-                  <GeoJSON data={lucenaBarangays} style={{ color: '#2563eb', weight: 1, fillOpacity: 0.05 }} />
+                  <BarangayNameLabelsLayer
+                    selectedBarangayName={selectedBarangay?.name || ''}
+                    darkBasemap={mapStyle === 'satellite'}
+                  />
                   <FitBarangay feature={selectedBarangayFeature} />
                   <LocationMapController onUpdate={handleMapClick} onCenterChange={handleMapCenterChange} searchTarget={searchTarget} />
                   {mapPosition ? (
@@ -619,6 +681,60 @@ function CDCRegistrationForm() {
             ['Operations', 2, [`${formData.capacity_per_session} children x ${formData.sessions_per_day} sessions = ${totalCenterCapacity} slots`, formData.operating_days, formData.operating_hours, `Coordinator: ${formData.program_coordinator_name}`, `Contact: ${formData.program_coordinator_contact}`]],
             ['Services', 2, [['offers_toddler_care','Toddler care'],['offers_preschool','Preschool'],['has_feeding_program','Feeding program'],['has_health_services','Health services']].map(([key,label]) => `${label}: ${formData[key] ? 'Yes' : 'No'}`)],
           ].map(([title,index,values]) => <section key={title} className="rounded-xl border border-slate-200 p-4"><div className="mb-2 flex justify-between"><h3 className="font-semibold">{title}</h3><button type="button" onClick={() => setStep(index)} className="text-sm font-semibold text-blue-700">Edit</button></div>{values.filter(Boolean).map((value,index) => <p key={index} className="break-words text-sm leading-6 text-slate-600">{value}</p>)}</section>)}</div>
+
+          {!isEditMode ? (
+            <div className="mt-5 rounded-2xl border border-blue-200 bg-sky-50/60 p-5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <label className="flex cursor-pointer items-center gap-2.5 text-sm font-black text-[#0f4b94]">
+                  <input
+                    type="checkbox"
+                    checked={createCdwNow}
+                    onChange={(e) => {
+                      const checked = e.target.checked;
+                      setCreateCdwNow(checked);
+                      if (checked && !cdwAccount.username) {
+                        const base = (formData.program_coordinator_name || selectedBarangay?.name || 'center')
+                          .toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '').slice(0, 18);
+                        const parts = (formData.program_coordinator_name || formData.contact_person || '').trim().split(/\s+/).filter(Boolean);
+                        setCdwAccount({
+                          first_name: parts.length > 1 ? parts.slice(0, -1).join(' ') : (parts[0] || ''),
+                          last_name: parts.length > 1 ? parts[parts.length - 1] : '',
+                          username: `cdw_${base || 'new'}`,
+                          email: formData.email || '',
+                          password: `Cdw@${Math.random().toString(36).slice(2, 10)}`,
+                        });
+                      }
+                    }}
+                    className="h-4 w-4 rounded accent-[#0f4b94]"
+                  />
+                  Create &amp; Assign CDW Account Automatically During Registration
+                </label>
+                <span className="rounded-full bg-violet-100 px-2.5 py-0.5 text-[10px] font-black uppercase text-violet-800">Role Locked: CDW</span>
+              </div>
+              {createCdwNow ? (
+                <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                  <input type="text" placeholder="CDW First Name" value={cdwAccount.first_name} onChange={(e) => setCdwAccount((p) => ({ ...p, first_name: e.target.value }))} className="cdc-form-input bg-white" />
+                  <input type="text" placeholder="CDW Last Name" value={cdwAccount.last_name} onChange={(e) => setCdwAccount((p) => ({ ...p, last_name: e.target.value }))} className="cdc-form-input bg-white" />
+                  <input type="text" placeholder="CDW Username *" value={cdwAccount.username} onChange={(e) => setCdwAccount((p) => ({ ...p, username: e.target.value }))} className="cdc-form-input bg-white font-mono" />
+                  <input type="email" placeholder="CDW Email (optional)" value={cdwAccount.email} onChange={(e) => setCdwAccount((p) => ({ ...p, email: e.target.value }))} className="cdc-form-input bg-white" />
+                  <div className="flex gap-2 sm:col-span-2">
+                    <input type="text" placeholder="Temporary Password (min 8 chars) *" value={cdwAccount.password} onChange={(e) => setCdwAccount((p) => ({ ...p, password: e.target.value }))} className="cdc-form-input flex-1 bg-white font-mono" />
+                    <button
+                      type="button"
+                      onClick={() => setCdwAccount((p) => ({ ...p, password: `Cdw@${Math.random().toString(36).slice(2, 10)}` }))}
+                      className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50"
+                    >
+                      Generate Password
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <p className="mt-2 text-xs text-slate-600">
+                  Check the box above to provision the Child Development Worker&apos;s login account at the exact same time as registering this center.
+                </p>
+              )}
+            </div>
+          ) : null}
         </FormSection>}
         <div className="sticky bottom-0 z-[1000] flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-lg">
           <Link to={isEditMode ? `/admin/daycare-centers/${cdcId}` : '/admin/daycare-centers'} className="lgu-button-secondary">Cancel</Link>

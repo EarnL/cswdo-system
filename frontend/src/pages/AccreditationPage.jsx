@@ -2,6 +2,8 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import api from '../api';
 import FloatingReviewPanel from '../components/FloatingReviewPanel';
+import SubmittedRequirementsPanel from '../components/SubmittedRequirementsPanel';
+import Table2EvaluationSummary from '../components/Table2EvaluationSummary';
 import { generateGrantToOperatePDF } from '../utils/pdfGenerator';
 import { getRequirementStatuses, requirementLink } from '../utils/accreditationRequirements';
 
@@ -575,6 +577,45 @@ function AccreditationPage() {
           </div>
 
           <AccreditationHistory requests={filteredRequests} onOpen={openRequest} selected={selected} isFocusedRequest={isFocusedRequest} />
+
+          {(selected || latestRequest) ? (
+            <div className="space-y-5">
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+                <div>
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-[#0f4b94]">
+                    Evaluation Output · REQ-{String((selected || latestRequest).id).padStart(4, '0')}
+                  </p>
+                  <h2 className="mt-0.5 text-xl font-black text-slate-900">{(selected || latestRequest).cdc_name}</h2>
+                  <p className="text-xs text-slate-500">
+                    {(selected || latestRequest).status_label} · Submitted {formatDateTime((selected || latestRequest).requested_at)}
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Link
+                    className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50"
+                    to={`/cdw/accreditation-requirements/${(selected || latestRequest).cdc}`}
+                  >
+                    Open Submitted Requirements
+                  </Link>
+                  {(selected || latestRequest).status === 'approved' ? (
+                    <button
+                      type="button"
+                      onClick={() => downloadGrantToOperate(selected || latestRequest)}
+                      className="rounded-xl bg-emerald-600 px-4 py-2 text-xs font-black text-white shadow-sm hover:bg-emerald-700"
+                    >
+                      Download Certificate of Recognition
+                    </button>
+                  ) : null}
+                </div>
+              </div>
+
+              <AccreditationTimeline request={selected || latestRequest} />
+              <Table2EvaluationSummary request={selected || latestRequest} />
+              {(selected || latestRequest).checklist_answers && Object.keys((selected || latestRequest).checklist_answers).length > 0 ? (
+                <ReadOnlyChecklist request={selected || latestRequest} template={activeTemplate} />
+              ) : null}
+            </div>
+          ) : null}
         </section>
       ) : !isAdmin ? (
         !selected ? (
@@ -644,6 +685,11 @@ function AccreditationPage() {
 
                 <AccreditationTimeline request={selected} />
 
+                <SubmittedRequirementsPanel
+                  cdcId={selected.cdc}
+                  title={`Submitted Accreditation Requirements & Documentary Proofs — ${selected.cdc_name}`}
+                />
+
                 {selected.status === 'pending_review' ? (
                   <button type="button" onClick={() => startEvaluation(selected)} disabled={saving} className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-black text-white disabled:opacity-50">Start Evaluation</button>
                 ) : null}
@@ -707,7 +753,7 @@ function AccreditationPage() {
         )
       ) : null}
 
-      {isCDW && selected ? (
+      {false && isCDW && selected ? (
         <section className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
@@ -922,32 +968,22 @@ function AdminAccreditationReview({
             </div>
           </div>
 
+          <SubmittedRequirementsPanel
+            cdcId={request.cdc}
+            title={`Submitted Accreditation Requirements & Documentary Proofs — ${request.cdc_name}`}
+          />
+
+          <Table2EvaluationSummary request={request} />
+
           <div className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <div>
-                <p className="lgu-kicker">Supporting Documents</p>
-                <h3 className="mt-1 text-xl font-black text-slate-900">Records and Files</h3>
+                <p className="lgu-kicker">Center Archive</p>
+                <h3 className="mt-1 text-lg font-black text-slate-900">Additional Official Papers</h3>
               </div>
               <Link to={supportingDocumentsPath} className="lgu-button-secondary">
-                View Documents
+                Open Center Papers Archive
               </Link>
-            </div>
-            <p className="mt-3 text-sm leading-6 text-slate-600">
-              Check supporting records before making a decision.
-            </p>
-          </div>
-
-          <div className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
-            <p className="lgu-kicker">Reviewer Remarks</p>
-            <div className="mt-3 grid gap-3 md:grid-cols-2">
-              <div className="rounded-lg bg-slate-50 p-3">
-                <p className="text-xs font-black uppercase text-slate-500">CDW Remarks</p>
-                <p className="mt-2 text-sm text-slate-700">{request.remarks || 'No CDW remarks submitted.'}</p>
-              </div>
-              <div className="rounded-lg bg-slate-50 p-3">
-                <p className="text-xs font-black uppercase text-slate-500">Staff Remarks</p>
-                <p className="mt-2 text-sm text-slate-700">{request.staff_remarks || 'No staff remarks recorded.'}</p>
-              </div>
             </div>
           </div>
 
@@ -957,13 +993,18 @@ function AdminAccreditationReview({
         <aside className="space-y-4">
           <ScorePanel request={request} />
           {request.status === 'approved' ? (
-            <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-4">
-              <p className="text-sm font-black text-emerald-900">Grant to Operate Issued</p>
+            <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4">
+              <p className="text-sm font-black text-emerald-900">Certificate of Recognition Issued</p>
               <p className="mt-1 text-xs font-semibold text-emerald-800">
                 Certificate No. {request.certificate_number || 'Generated on approval'}
               </p>
-              <button type="button" onClick={onDownloadGrant} className="mt-3 w-full rounded-lg bg-emerald-700 px-4 py-2 text-sm font-black text-white">
-                Download Grant to Operate
+              {request.validity_years ? (
+                <p className="mt-0.5 text-xs text-emerald-700">
+                  Valid for {request.validity_years} years ({request.recognition_level_short || request.eligibility_result})
+                </p>
+              ) : null}
+              <button type="button" onClick={onDownloadGrant} className="mt-3 w-full rounded-xl bg-emerald-700 px-4 py-2 text-sm font-black text-white hover:bg-emerald-800">
+                Download Certificate of Recognition
               </button>
             </div>
           ) : null}

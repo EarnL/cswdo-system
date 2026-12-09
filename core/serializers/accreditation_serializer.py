@@ -50,17 +50,27 @@ def compute_checklist_scores(answers, checklist=None, passing_percentage=75):
     eligible = percentage >= passing_percentage and not sections_needing_improvement
     if not eligible:
         recognition = 'Not Yet Eligible'
+        level_short = 'Not Yet Eligible'
+        validity_years = 0
     elif total_score >= 201:
         recognition = 'Level 3 Recognition - Outstanding Rating'
+        level_short = 'Level 3'
+        validity_years = 5
     elif total_score >= 180:
         recognition = 'Level 2 Recognition - Very Satisfactory Rating'
+        level_short = 'Level 2'
+        validity_years = 4
     else:
         recognition = 'Level 1 Recognition - Satisfactory Rating'
+        level_short = 'Level 1'
+        validity_years = 3
     return {
         'total_score': round(total_score, 2),
         'max_score': round(max_score, 2),
         'percentage': round(percentage, 2),
         'eligibility_result': recognition,
+        'recognition_level_short': level_short,
+        'validity_years': validity_years,
         'sections_needing_improvement': sections_needing_improvement,
         'area_results': area_results,
     }
@@ -78,6 +88,34 @@ class AccreditationRequestSerializer(serializers.ModelSerializer):
     staff_evaluator_name = serializers.CharField(source='staff_evaluator.username', read_only=True)
     admin_approver_name = serializers.CharField(source='admin_approver.username', read_only=True)
     status_label = serializers.CharField(source='get_status_display', read_only=True)
+    area_results = serializers.SerializerMethodField()
+    validity_years = serializers.SerializerMethodField()
+    recognition_level_short = serializers.SerializerMethodField()
+
+    def _computed_scores(self, obj):
+        cache = getattr(obj, '_cached_computed_scores', None)
+        if cache is None:
+            checklist = obj.checklist_snapshot or get_accreditation_checklist()
+            cache = compute_checklist_scores(obj.checklist_answers or {}, checklist, obj.passing_percentage or 75)
+            obj._cached_computed_scores = cache
+        return cache
+
+    def get_area_results(self, obj):
+        if not obj.checklist_answers:
+            return []
+        return self._computed_scores(obj)['area_results']
+
+    def get_validity_years(self, obj):
+        if not obj.checklist_answers:
+            return 0
+        return self._computed_scores(obj)['validity_years']
+
+    def get_recognition_level_short(self, obj):
+        if obj.cdc and obj.cdc.recognition_level and obj.status == 'approved':
+            return obj.cdc.recognition_level
+        if not obj.checklist_answers:
+            return ''
+        return self._computed_scores(obj)['recognition_level_short']
 
     class Meta:
         model = AccreditationRequest

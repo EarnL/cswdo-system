@@ -96,6 +96,8 @@ class UserProfileSerializer(serializers.ModelSerializer):
         return None
 
     def get_assigned_barangay(self, obj):
+        if obj.role == 'barangay' and obj.barangay:
+            return obj.barangay.name
         if obj.role != 'cdw':
             return None
         cdc = obj.assigned_cdcs.select_related('barangay').first()
@@ -155,7 +157,9 @@ class RegisterSerializer(serializers.ModelSerializer):
 class UserManagementSerializer(serializers.ModelSerializer):
     password = serializers.CharField(write_only=True, required=False, min_length=8)
     cdc_id = serializers.IntegerField(write_only=True, required=False, allow_null=True)
+    barangay_id = serializers.IntegerField(write_only=True, required=False, allow_null=True)
     assigned_cdc = serializers.SerializerMethodField()
+    assigned_barangay = serializers.SerializerMethodField()
     created_by_username = serializers.CharField(source='created_by.username', read_only=True)
     profile_picture_url = serializers.SerializerMethodField()
 
@@ -173,7 +177,9 @@ class UserManagementSerializer(serializers.ModelSerializer):
             'position',
             'office_source',
             'assigned_cdc',
+            'assigned_barangay',
             'cdc_id',
+            'barangay_id',
             'is_active',
             'last_login',
             'created_by',
@@ -211,6 +217,14 @@ class UserManagementSerializer(serializers.ModelSerializer):
             'name': cdc.name,
             'barangay_name': cdc.barangay.name,
         }
+
+    def get_assigned_barangay(self, obj):
+        if obj.barangay:
+            return {
+                'id': obj.barangay.id,
+                'name': obj.barangay.name,
+            }
+        return None
 
     def validate_password(self, value):
         if value:
@@ -250,10 +264,22 @@ class UserManagementSerializer(serializers.ModelSerializer):
                 except CDC.DoesNotExist as exc:
                     raise serializers.ValidationError({'cdc_id': 'Selected CDC does not exist.'}) from exc
 
+        barangay_id = attrs.get('barangay_id', None)
+        if role == 'barangay':
+            has_existing_barangay = bool(self.instance and self.instance.barangay_id)
+            if not barangay_id and not has_existing_barangay:
+                raise serializers.ValidationError({'barangay_id': 'Barangay assignment is required for Barangay Official accounts.'})
+            if barangay_id:
+                try:
+                    Barangay.objects.get(id=barangay_id)
+                except Barangay.DoesNotExist as exc:
+                    raise serializers.ValidationError({'barangay_id': 'Selected barangay does not exist.'}) from exc
+
         if role in ['cho', 'planning']:
             attrs['office_source'] = 'cho' if role == 'cho' else 'city_planning'
-
-        if role not in ['cho', 'planning']:
+        elif role == 'barangay':
+            attrs['office_source'] = 'barangay'
+        else:
             attrs['office_source'] = 'cswdo' if role in ['admin', 'staff'] else None
 
         return attrs
@@ -261,10 +287,13 @@ class UserManagementSerializer(serializers.ModelSerializer):
     @transaction.atomic
     def create(self, validated_data):
         cdc_id = validated_data.pop('cdc_id', None)
+        barangay_id = validated_data.pop('barangay_id', None)
         password = validated_data.pop('password', None)
         request = self.context.get('request')
         if request and getattr(request.user, 'is_authenticated', False):
             validated_data['created_by'] = request.user
+        if barangay_id and validated_data.get('role') == 'barangay':
+            validated_data['barangay_id'] = barangay_id
 
         user = User(**validated_data)
         if password:
@@ -278,12 +307,17 @@ class UserManagementSerializer(serializers.ModelSerializer):
     @transaction.atomic
     def update(self, instance, validated_data):
         cdc_id = validated_data.pop('cdc_id', None)
+        barangay_id = validated_data.pop('barangay_id', None)
         password = validated_data.pop('password', None)
         previous_role = instance.role
         previous_active = instance.is_active
 
         for field, value in validated_data.items():
             setattr(instance, field, value)
+        if instance.role == 'barangay' and barangay_id is not None:
+            instance.barangay_id = barangay_id
+        elif instance.role != 'barangay':
+            instance.barangay = None
         if password:
             instance.set_password(password)
         if previous_active and instance.is_active is False:

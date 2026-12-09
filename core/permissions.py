@@ -1,7 +1,7 @@
 from rest_framework.permissions import BasePermission, SAFE_METHODS
 
 
-KNOWN_ROLES = ('admin', 'staff', 'cdw', 'cho', 'planning', 'city_planning')
+KNOWN_ROLES = ('admin', 'staff', 'cdw', 'barangay', 'cho', 'planning', 'city_planning')
 
 
 def _effective_role(user):
@@ -27,23 +27,23 @@ class AuthenticatedReadManagerWrite(IsCSWDOManager):
 
 
 class PlanningReadOnlyAuthenticated(BasePermission):
-    """Authenticated access for known office roles, with City Planning restricted to monitoring reads."""
+    """Authenticated access for known office roles, with City Planning and Barangay restricted to monitoring reads."""
 
-    message = 'City Planning has view-only access to this information.'
+    message = 'This account has view-only access to this information.'
 
     def has_permission(self, request, view):
         role = _effective_role(request.user)
         if role is None:
             return False
-        if role in ('planning', 'city_planning'):
+        if role in ('planning', 'city_planning', 'barangay'):
             return request.method in SAFE_METHODS
         return True
 
 
 class OfficeAnalyticsPermission(PlanningReadOnlyAuthenticated):
-    """City-wide internal analysis is not part of the assigned-center portal."""
+    """City-wide internal analysis is not part of the assigned-center or barangay portal."""
     def has_permission(self, request, view):
-        return super().has_permission(request, view) and _effective_role(request.user) != 'cdw'
+        return super().has_permission(request, view) and _effective_role(request.user) not in ('cdw', 'barangay')
 
 
 class CSWDOPlanningAnalyticsPermission(PlanningReadOnlyAuthenticated):

@@ -49,6 +49,7 @@ const roleInfo = {
       { section: 'Programs', label: 'Program Overview', icon: 'programs', href: '/staff/operations' },
       { section: 'Programs', label: 'Special Needs Results', icon: 'children', href: '/staff/operations/special-needs' },
       { section: 'Programs', label: 'Accreditation', icon: 'shield', href: '/staff/accreditation' },
+      { section: 'Programs', label: 'CDC Registrations', icon: 'registration', href: '/staff/cdc-registrations' },
       { section: 'Programs', label: 'Regular Programs', icon: 'programs', href: '/staff/regular-programs' },
       { section: 'Programs', label: 'Curriculum Review', icon: 'curriculum', href: '/staff/curriculum-assessment' },
       { section: 'Account', label: 'My Profile', icon: 'profile', href: '/staff/profile' },
@@ -64,6 +65,19 @@ const roleInfo = {
       { section: 'Main', label: 'Data Requests', icon: 'reports', href: '/cho/data-requests' },
       { section: 'Main', label: 'My Submissions', icon: 'upload', href: '/cho/submissions' },
       { section: 'Account', label: 'My Profile', icon: 'profile', href: '/cho/profile' },
+    ],
+  },
+  barangay: {
+    title: 'BARANGAY',
+    icon: 'building',
+    fullTitle: 'Barangay LGU Official',
+    navItems: [
+      { section: 'Main', label: 'Dashboard', icon: 'dashboard', href: '/barangay' },
+      { section: 'Main', label: 'Notifications', icon: 'bell', href: '/barangay/notifications' },
+      { section: 'CDC Registration', label: 'Register a CDC', icon: 'registration', href: '/barangay/register-cdc' },
+      { section: 'CDC Registration', label: 'My Registrations', icon: 'reports', href: '/barangay/registrations' },
+      { section: 'Monitoring', label: 'Barangay CDCs & Results', icon: 'shield', href: '/barangay/centers' },
+      { section: 'Account', label: 'My Profile', icon: 'profile', href: '/barangay/profile' },
     ],
   },
   planning: {
@@ -130,6 +144,7 @@ function RoleLayout({ role, children }) {
   const profileHref = {
     cdw: '/cdw/profile',
     staff: '/staff/profile',
+    barangay: '/barangay/profile',
     cho: '/cho/profile',
     planning: '/planning/profile',
   }[role] || '/admin/profile';

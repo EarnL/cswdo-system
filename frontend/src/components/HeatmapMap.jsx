@@ -6,7 +6,6 @@ import {
   MapContainer,
   Pane,
   Popup,
-  TileLayer,
   useMap,
 } from 'react-leaflet';
 import L from 'leaflet';
@@ -18,6 +17,7 @@ import PopulationBasisNotice from './PopulationBasisNotice';
 import CdcMarkerCluster, { CdcMapMarker } from './CdcMarkerCluster';
 import { capacityStatus, capacityVisual, centerCount, underservedReasons, ratioVisual, objectiveVisual, objectiveLegends } from './mapObjectives';
 import lucenaBarangays from '../data/lucenaBarangays_simplified.json';
+import { BarangayNameLabelsLayer, MapBasemapLayer, MapBasemapToggle } from './LucenaMapLayers';
 import { LoadingState } from './LoadingState';
 import { escapeHtml } from '../utils/htmlEscape';
 
@@ -383,6 +383,8 @@ const HeatmapMap = ({ expanded = false, exitHref = '', dashboard = false }) => {
   const [barangaySearch, setBarangaySearch] = useState('');
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [legendOpen, setLegendOpen] = useState(!expanded);
+  const [mapStyle, setMapStyle] = useState('street');
+  const [showLabels, setShowLabels] = useState(true);
   const [fullScreen, setFullScreen] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
   const [loadError, setLoadError] = useState(false);
@@ -724,10 +726,7 @@ const HeatmapMap = ({ expanded = false, exitHref = '', dashboard = false }) => {
         style={{ height: '100%', minHeight, width: '100%' }}
         scrollWheelZoom
       >
-      <TileLayer
-        url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
-        attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
-      />
+      <MapBasemapLayer mapStyle={mapStyle} />
       <FitToData />
       <Pane name="lucena-boundary-glow" style={{ zIndex: 405 }} />
       <Pane name="lucena-boundary" style={{ zIndex: 415 }} />
@@ -754,6 +753,14 @@ const HeatmapMap = ({ expanded = false, exitHref = '', dashboard = false }) => {
           layer.bindPopup(buildBarangayPopupHtml(feature, row));
         }}
       />
+
+      {showLabels ? (
+        <BarangayNameLabelsLayer
+          selectedBarangayName={focusBarangay?.barangay || ''}
+          darkBasemap={mapStyle === 'satellite'}
+          compact
+        />
+      ) : null}
 
       <CdcMarkerCluster focusRequest={focusRequest}>
       {mappedCdcs.map((cdc) => {
@@ -825,6 +832,15 @@ const HeatmapMap = ({ expanded = false, exitHref = '', dashboard = false }) => {
             <div className="mt-2 flex flex-wrap gap-2 text-xs font-medium text-slate-600"><span className="rounded-full border border-slate-200 bg-white px-2.5 py-1">{publicBarangays[0]?.basis?.academic_year?.name || 'Current academic year'}</span><span className="rounded-full bg-blue-50 px-2.5 py-1 text-blue-700">Ages 3-4</span></div>
           </div>
           <div className="flex flex-wrap items-center gap-2">
+            <MapBasemapToggle mapStyle={mapStyle} onChange={setMapStyle} />
+            <button
+              type="button"
+              aria-pressed={showLabels}
+              onClick={() => setShowLabels((v) => !v)}
+              className={controlClass}
+            >
+              {showLabels ? 'Hide Names' : 'Show Names'}
+            </button>
             <button type="button" className={controlClass} onClick={refreshData(() => setRefreshKey(key => key + 1))}><span className="inline-flex items-center gap-2"><AppIcon name="reports" className="h-4 w-4" />Refresh data</span></button>
             {focusBarangay && !detailsOpen && <button type="button" className={controlClass} onClick={() => setDetailsOpen(true)}>Barangay details</button>}
             {expanded && exitHref ? <Link className={controlClass} to={exitHref}>Back to dashboard</Link> :

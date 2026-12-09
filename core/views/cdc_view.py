@@ -65,6 +65,11 @@ class CDCViewSet(viewsets.ModelViewSet):
             queryset = super().get_queryset()
         if self.request.user.role == 'cdw':
             queryset = queryset.filter(assigned_cdw=self.request.user)
+        elif self.request.user.role == 'barangay':
+            if self.request.user.barangay_id:
+                queryset = queryset.filter(barangay_id=self.request.user.barangay_id)
+            else:
+                queryset = queryset.none()
         return queryset
 
     @action(detail=True, methods=['get'], url_path='complete-record')
@@ -219,7 +224,7 @@ class CDCViewSet(viewsets.ModelViewSet):
         return None
 
     def create(self, request, *args, **kwargs):
-        """CSWDO staff encode CDC records; admins retain final control."""
+        """CSWDO staff encode CDC records; admins retain final control and may provision a CDW account atomically."""
         if request.user.role not in ['admin', 'staff']:
             return Response(
                 {'error': 'Only CSWDO staff or administrators can register new CDCs'},
@@ -228,6 +233,36 @@ class CDCViewSet(viewsets.ModelViewSet):
         denied = self._reject_staff_cdw_reassignment(request)
         if denied:
             return denied
+
+        create_cdw_payload = request.data.get('create_cdw_account') if isinstance(request.data, dict) else None
+        if create_cdw_payload:
+            if request.user.role != 'admin':
+                return Response(
+                    {'error': 'Only CSWDO Admin can create a CDW account during CDC registration.'},
+                    status=status.HTTP_403_FORBIDDEN,
+                )
+            from django.db import transaction
+            from core.views.cdc_registration_view import create_cdw_user_from_payload
+
+            with transaction.atomic():
+                cdw_user = create_cdw_user_from_payload(create_cdw_payload, request.user)
+                mutable_data = dict(request.data)
+                mutable_data.pop('create_cdw_account', None)
+                mutable_data['assigned_cdw'] = cdw_user.id
+                serializer = self.get_serializer(data=mutable_data)
+                serializer.is_valid(raise_exception=True)
+                self.perform_create(serializer)
+                response_data = dict(serializer.data)
+                response_data['created_cdw_account'] = {
+                    'id': cdw_user.id,
+                    'username': cdw_user.username,
+                    'email': cdw_user.email,
+                    'full_name': f'{cdw_user.first_name} {cdw_user.last_name}'.strip() or cdw_user.username,
+                    'role': 'cdw',
+                }
+                headers = self.get_success_headers(serializer.data)
+                return Response(response_data, status=status.HTTP_201_CREATED, headers=headers)
+
         return super().create(request, *args, **kwargs)
 
     def update(self, request, *args, **kwargs):

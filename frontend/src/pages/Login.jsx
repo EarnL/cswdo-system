@@ -19,6 +19,7 @@ function Login() {
       admin: '/admin',
       staff: '/staff',
       cdw: '/cdw',
+      barangay: '/barangay',
       cho: '/cho',
       planning: '/planning',
       city_planning: '/planning',
@@ -43,7 +44,7 @@ function Login() {
       localStorage.setItem('username', res.data.username || username);
       markSessionPersistence(remember);
 
-      if (res.data.role === 'cdw' && res.data.selected_barangay) {
+      if (['cdw', 'barangay'].includes(res.data.role) && res.data.selected_barangay) {
         localStorage.setItem('selected_barangay_id', res.data.selected_barangay.id);
         localStorage.setItem('selected_barangay_name', res.data.selected_barangay.name);
       }

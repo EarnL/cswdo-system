@@ -9,15 +9,24 @@ class User(AbstractUser):
         ('cdw', 'CDW'),
         ('cho', 'CHO'),
         ('planning', 'City Planning'),
+        ('barangay', 'Barangay Official'),
     )
     OFFICE_SOURCE_CHOICES = (
         ('cswdo', 'CSWDO'),
+        ('barangay', 'Barangay LGU'),
         ('cho', 'City Health Office'),
         ('city_planning', 'City Planning Office'),
     )
 
     role = models.CharField(max_length=20, choices=ROLE_CHOICES, null=True, blank=True)
     office_source = models.CharField(max_length=30, choices=OFFICE_SOURCE_CHOICES, null=True, blank=True)
+    barangay = models.ForeignKey(
+        'Barangay',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='barangay_users',
+    )
     created_by = models.ForeignKey(
         'self',
         on_delete=models.SET_NULL,

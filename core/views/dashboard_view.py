@@ -30,6 +30,9 @@ def dashboard_summary(request):
     if request.user.role == 'cdw':
         centers = centers.filter(assigned_cdw=request.user)
         drafts = ReportDraft.objects.filter(cdc__assigned_cdw=request.user)
+    elif request.user.role == 'barangay':
+        centers = centers.filter(barangay_id=request.user.barangay_id) if request.user.barangay_id else centers.none()
+        drafts = ReportDraft.objects.none()
     total_cdcs = centers.count()
     total_barangays = Barangay.objects.count()
     total_enrollment = centers.aggregate(total=Sum('current_enrollment')).get('total') or 0

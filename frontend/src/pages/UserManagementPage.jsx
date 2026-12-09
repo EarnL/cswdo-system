@@ -10,6 +10,7 @@ const roleOptions = [
   { value: 'admin', label: 'CSWDO Admin', shortLabel: 'Admin', accent: 'from-sky-600 to-blue-700', surface: 'bg-sky-50', ring: 'ring-sky-200' },
   { value: 'staff', label: 'CSWDO Staff', shortLabel: 'Staff', accent: 'from-emerald-600 to-teal-700', surface: 'bg-emerald-50', ring: 'ring-emerald-200' },
   { value: 'cdw', label: 'Child Development Workers', shortLabel: 'CDW', accent: 'from-violet-600 to-indigo-700', surface: 'bg-violet-50', ring: 'ring-violet-200' },
+  { value: 'barangay', label: 'Barangay Officials', shortLabel: 'Barangay', accent: 'from-cyan-600 to-blue-800', surface: 'bg-cyan-50', ring: 'ring-cyan-200' },
   { value: 'cho', label: 'City Health Office Users', shortLabel: 'CHO', accent: 'from-rose-600 to-red-700', surface: 'bg-rose-50', ring: 'ring-rose-200' },
   { value: 'planning', label: 'City Planning Office Users', shortLabel: 'Planning', accent: 'from-amber-500 to-orange-700', surface: 'bg-amber-50', ring: 'ring-amber-200' },
 ];
@@ -22,6 +23,7 @@ const emptyForm = {
   password: '',
   role: 'staff',
   cdc_id: '',
+  barangay_id: '',
   department: '',
 };
 
@@ -58,6 +60,7 @@ function formatDate(value) {
 }
 
 function officeLabel(user) {
+  if (user.role === 'barangay') return user.assigned_barangay?.name ? `Barangay ${user.assigned_barangay.name}` : (user.department || 'Barangay LGU');
   if (user.role === 'cho') return user.department || 'City Health Office';
   if (user.role === 'planning') return user.department || 'City Planning Office';
   if (user.role === 'admin' || user.role === 'staff') return user.department || 'CSWDO';
@@ -71,10 +74,12 @@ function roleLabel(role) {
 function UserManagementPage() {
   const [users, setUsers] = useState([]);
   const [cdcs, setCdcs] = useState([]);
+  const [barangays, setBarangays] = useState([]);
   const [form, setForm] = useState(emptyForm);
   const [editForm, setEditForm] = useState(emptyForm);
   const [passwordForm, setPasswordForm] = useState({ password: '' });
   const [modal, setModal] = useState(null);
+  const [lockedCdwCdc, setLockedCdwCdc] = useState(null);
   const [selectedUser, setSelectedUser] = useState(null);
   const [search, setSearch] = useState('');
   const [selectedRole, setSelectedRole] = useState('all');
@@ -140,12 +145,14 @@ function UserManagementPage() {
     setLoading(true);
     setError('');
     try {
-      const [usersResponse, cdcsResponse] = await Promise.all([
+      const [usersResponse, cdcsResponse, barangaysResponse] = await Promise.all([
         api.get('/users/'),
         api.get('/cdcs/'),
+        api.get('/barangays/').catch(() => ({ data: [] })),
       ]);
       setUsers(Array.isArray(usersResponse.data) ? usersResponse.data : []);
       setCdcs(Array.isArray(cdcsResponse.data) ? cdcsResponse.data : []);
+      setBarangays(Array.isArray(barangaysResponse.data) ? barangaysResponse.data : []);
     } catch (err) {
       setError(formatError(err, 'Failed to load user management data.'));
     } finally {
@@ -163,6 +170,8 @@ function UserManagementPage() {
       ...current,
       [name]: value,
       ...(name === 'role' && value !== 'cdw' ? { cdc_id: '' } : {}),
+      ...(name === 'role' && value !== 'barangay' ? { barangay_id: '' } : {}),
+      ...(name === 'role' && value === 'barangay' ? { department: current.department || 'Barangay LGU' } : {}),
       ...(name === 'role' && value === 'cho' ? { department: current.department || 'City Health Office' } : {}),
       ...(name === 'role' && value === 'planning' ? { department: current.department || 'City Planning Office' } : {}),
       ...(name === 'role' && ['admin', 'staff'].includes(value) ? { department: current.department || 'CSWDO' } : {}),
@@ -171,6 +180,7 @@ function UserManagementPage() {
 
   const openCreate = () => {
     setForm(emptyForm);
+    setLockedCdwCdc(null);
     setSelectedUser(null);
     setModal('create');
     setError('');
@@ -192,6 +202,7 @@ function UserManagementPage() {
       password: '',
       role: user.role || 'staff',
       cdc_id: user.assigned_cdc?.id || '',
+      barangay_id: user.assigned_barangay?.id || '',
       department: user.department || '',
     });
     setModal('edit');
@@ -209,6 +220,7 @@ function UserManagementPage() {
 
   const closeModal = () => {
     setModal(null);
+    setLockedCdwCdc(null);
     setSelectedUser(null);
     setPasswordForm({ password: '' });
   };
@@ -223,6 +235,7 @@ function UserManagementPage() {
       const payload = {
         ...form,
         cdc_id: form.role === 'cdw' ? Number(form.cdc_id) : null,
+        barangay_id: form.role === 'barangay' ? Number(form.barangay_id) : null,
       };
       const response = await api.post('/users/', payload);
       setUsers((current) => [...current, response.data].sort((a, b) => a.username.localeCompare(b.username)));
@@ -263,6 +276,7 @@ function UserManagementPage() {
       role: editForm.role,
       department: editForm.department,
       cdc_id: editForm.role === 'cdw' ? Number(editForm.cdc_id) : null,
+      barangay_id: editForm.role === 'barangay' ? Number(editForm.barangay_id) : null,
     };
     const updated = await updateUser(selectedUser, payload);
     if (updated) closeModal();
@@ -324,19 +338,43 @@ function UserManagementPage() {
       ) : null}
       <label className="block">
         <span className="mb-1 block text-sm font-bold text-slate-700">Role</span>
-        <select name="role" value={currentForm.role} onChange={onChange} className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2">
-          {roleOptions.filter((role) => role.value !== 'all').map((role) => (
-            <option key={role.value} value={role.value}>{role.label}</option>
-          ))}
-        </select>
+        {modal === 'create' && lockedCdwCdc ? (
+          <div className="flex items-center justify-between rounded-lg border border-violet-200 bg-violet-50 px-3 py-2 text-sm font-bold text-violet-900">
+            <span>Child Development Worker (CDW)</span>
+            <span className="rounded-full bg-violet-200 px-2 py-0.5 text-[10px] font-black uppercase text-violet-800">Locked</span>
+          </div>
+        ) : (
+          <select name="role" value={currentForm.role} onChange={onChange} className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2">
+            {roleOptions.filter((role) => role.value !== 'all').map((role) => (
+              <option key={role.value} value={role.value}>{role.label}</option>
+            ))}
+          </select>
+        )}
       </label>
       {currentForm.role === 'cdw' ? (
         <label className="block sm:col-span-2">
           <span className="mb-1 block text-sm font-bold text-slate-700">Assigned CDC</span>
-          <select name="cdc_id" value={currentForm.cdc_id} onChange={onChange} required className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2">
-            <option value="">Select CDC</option>
-            {cdcOptions.map((cdc) => (
-              <option key={cdc.id} value={cdc.id}>{cdc.label}</option>
+          {modal === 'create' && lockedCdwCdc ? (
+            <div className="flex items-center justify-between rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-sm font-bold text-[#0f4b94]">
+              <span>{lockedCdwCdc.name}{lockedCdwCdc.barangay_name ? ` — Barangay ${lockedCdwCdc.barangay_name}` : ''}</span>
+              <span className="rounded-full bg-blue-200 px-2 py-0.5 text-[10px] font-black uppercase text-blue-900">Selected Center</span>
+            </div>
+          ) : (
+            <select name="cdc_id" value={currentForm.cdc_id} onChange={onChange} required className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2">
+              <option value="">Select CDC</option>
+              {cdcOptions.map((cdc) => (
+                <option key={cdc.id} value={cdc.id}>{cdc.label}</option>
+              ))}
+            </select>
+          )}
+        </label>
+      ) : currentForm.role === 'barangay' ? (
+        <label className="block sm:col-span-2">
+          <span className="mb-1 block text-sm font-bold text-slate-700">Assigned Barangay</span>
+          <select name="barangay_id" value={currentForm.barangay_id} onChange={onChange} required className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2">
+            <option value="">Select Barangay</option>
+            {barangays.map((b) => (
+              <option key={b.id} value={b.id}>{b.name}</option>
             ))}
           </select>
         </label>
@@ -505,6 +543,7 @@ function UserManagementPage() {
                         type="button"
                         onClick={() => {
                           setForm({ ...emptyForm, role: 'cdw', cdc_id: String(cdc.id) });
+                          setLockedCdwCdc(cdc);
                           setSelectedUser(null);
                           setModal('create');
                           setError('');

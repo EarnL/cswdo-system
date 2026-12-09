@@ -78,6 +78,31 @@ class CDC(models.Model):
     )
 
     # Accreditation fields
+    cdc_type = models.CharField(
+        max_length=20,
+        choices=[
+            ('public', 'Public CDC (LGU/Barangay)'),
+            ('private', 'Private CDC / Learning Center'),
+        ],
+        default='public',
+    )
+    registration_status = models.CharField(
+        max_length=20,
+        choices=[
+            ('pending', 'Pending Registration'),
+            ('registered', 'Registered (Operating)'),
+        ],
+        default='registered',
+    )
+    registration_number = models.CharField(max_length=50, blank=True, default='')
+    registered_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='registered_cdcs',
+    )
+    recognition_level = models.CharField(max_length=50, blank=True, default='')
     license_number = models.CharField(max_length=50, unique=True, null=True, blank=True)
     license_expiry_date = models.DateField(null=True, blank=True)
     is_accredited = models.BooleanField(default=False)

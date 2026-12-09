@@ -3,6 +3,7 @@ import { Link, Navigate, useParams } from 'react-router-dom';
 import api from '../api';
 import AppIcon from '../components/AppIcon';
 import OfficialCdcRecord from '../components/OfficialCdcRecord';
+import SubmittedRequirementsPanel from '../components/SubmittedRequirementsPanel';
 import { getRequirementStatuses } from '../utils/accreditationRequirements';
 
 const initialComplianceForms = {
@@ -766,7 +767,7 @@ function CDCDetailPage({ mode = 'profile' }) {
               <h2 className="text-lg font-black text-slate-950">Accreditation & Requirements</h2>
             </div>
             <div className="space-y-3">
-              <DetailBlock label="Current Accreditation Status" value={accreditationActive ? 'Active' : statusLabel} />
+              <DetailBlock label="Current Accreditation Status" value={accreditationActive ? (cdc.recognition_level ? `Accredited (${cdc.recognition_level})` : 'Active') : statusLabel} />
               <DetailBlock label="Latest Authority Document" value={latestAuthorityDocument?.title || latestAuthorityDocument?.document_type || 'Not recorded'} />
               <DetailBlock label="Latest Permit Record" value={latestPermit ? latestPermit.status.replaceAll('_', ' ') : 'Not recorded'} />
               <DetailBlock label="Readiness / Completion" value={`${requirementStatus.readiness}% Complete`} />
@@ -777,6 +778,12 @@ function CDCDetailPage({ mode = 'profile' }) {
             </Link>
           </section>
         </div>
+
+        <SubmittedRequirementsPanel
+          cdcId={cdc.id}
+          title={`Submitted ECCD Accreditation Requirements — ${cdc.name}`}
+          defaultExpanded={false}
+        />
 
         <section className="rounded-[18px] border border-slate-200 bg-white p-5 shadow-sm">
           <div className="mb-4 flex items-center gap-3 border-b border-slate-100 pb-3">

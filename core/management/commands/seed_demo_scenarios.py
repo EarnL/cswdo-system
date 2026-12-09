@@ -73,6 +73,97 @@ class Command(BaseSeeder):
         self.accreditation_scenarios()
         self.operational_scenarios()
         self.population_scenarios()
+        self.transfer_scenarios()
+        self.cdc_registration_scenarios()
+
+    def cdc_registration_scenarios(self):
+        brgy = self.centers[0].barangay
+        brgy_user, created_brgy = records.User.objects.get_or_create(
+            username='sample_barangay',
+            defaults={
+                'first_name': 'Sample Barangay',
+                'last_name': 'Captain',
+                'role': 'barangay',
+                'office_source': 'barangay',
+                'barangay': brgy,
+                'email': 'sample.barangay@example.test',
+                'is_active': True,
+            },
+        )
+        if created_brgy or not brgy_user.has_usable_password():
+            brgy_user.set_password('SampleDemo!2026')
+            brgy_user.save(update_fields=['password'])
+        pending_cdc = records.CDC.objects.filter(registration_status='pending').first()
+        if not pending_cdc:
+            records.CDC.objects.create(
+                name='Sample Pending Registration Center',
+                barangay=brgy,
+                registration_status='pending',
+                latitude=13.9330,
+                longitude=121.6130,
+                max_capacity=25,
+                capacity_per_session=25,
+            )
+        for status_val, label in records.CDCRegistrationRequest.STATUS_CHOICES:
+            records.CDCRegistrationRequest.objects.get_or_create(
+                cdc_name=f'Sample Registration - {label}',
+                barangay=brgy,
+                defaults={
+                    'submitted_by': brgy_user,
+                    'cdc_type': 'public',
+                    'address': 'Sample Barangay Site, Lucena City',
+                    'barangay_captain_name': 'Hon. Sample Captain',
+                    'programs_offered': ['prek1', 'prek2'],
+                    'essential_elements': {'e1': {'answer': 'yes', 'remarks': 'Verified'}},
+                    'status': status_val,
+                    'staff_reviewer': self.staff if status_val in ('verified_by_staff', 'approved', 'rejected', 'needs_revision') else None,
+                    'admin_approver': self.admin if status_val in ('approved', 'rejected') else None,
+                },
+            )
+
+    def transfer_scenarios(self):
+        enrolled = list(records.Child.objects.filter(cdc=self.centers[0], current_status='enrolled').order_by('pk')[:3])
+        if len(enrolled) >= 3:
+            for child, status in zip(enrolled, ['pending', 'approved', 'declined']):
+                reviewed = status != 'pending'
+                records.ChildTransfer.objects.create(
+                    child=child,
+                    academic_year=self.year,
+                    from_cdc=self.centers[0],
+                    to_cdc=self.centers[1],
+                    requested_by=self.centers[1].assigned_cdw or self.staff,
+                    reviewed_by=self.admin if reviewed else None,
+                    status=status,
+                    reviewed_at=self.now if reviewed else None,
+                )
+        submission = records.PopulationDataSubmission.objects.filter(status='current_basis').first()
+        if submission:
+            center = self.centers[0]
+            for child in records.Child.objects.filter(cdc=center, academic_year=self.year):
+                records.PopulationMembership.objects.get_or_create(submission=submission, child=child)
+            count = submission.memberships.count()
+            records.PopulationBasisSnapshot.objects.update_or_create(
+                submission=submission,
+                defaults={'barangays': {str(center.barangay_id): {'population': count, 'total': count}}},
+            )
+            records.CDCPopulationBasis.objects.get_or_create(
+                cdc=center,
+                academic_year=self.year,
+                defaults={'submission': submission, 'applied_by': center.assigned_cdw or self.admin},
+            )
+            records.CDCBasisHistory.objects.get_or_create(
+                cdc=center,
+                submission=submission,
+                defaults={'applied_by': center.assigned_cdw or self.admin, 'summary': {'sample': True}},
+            )
+        records.ProfilePicture.objects.get_or_create(
+            user=self.users['cdw'],
+            defaults={
+                'name': 'sample_cdw.png',
+                'content': b'\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01\x08\x06\x00\x00\x00\x1f\x15\xc4\x89\x00\x00\x00\nIDATx\x9cc`\x00\x00\x00\x02\x00\x01H\xaf\xa4q\x00\x00\x00\x00IEND\xaeB`\x82',
+                'content_type': 'image/png',
+            },
+        )
 
     def preopening_scenarios(self):
         center = self.centers[-1]
@@ -101,16 +192,32 @@ class Command(BaseSeeder):
             'pending': 'Sample final inspection clearance is still being arranged.',
         }
         for section in SECTIONS:
-            requirement = records.PreOpeningRequirement.objects.create(cdc=center, section=section['key'],
-                data={key: content[key] for key, label, kind in section['fields']})
-            if section['key'] == 'documents':
-                self.pdf(requirement, 'evidence', 'Sample supporting documents; not an authorization')
+            section_data = {}
+            for field in section['fields']:
+                key = field['key']
+                if field['kind'] == 'checkbox_group':
+                    section_data[key] = [field['options'][0]]
+                elif field['kind'] == 'number':
+                    section_data[key] = '25'
+                elif field['kind'] == 'date':
+                    section_data[key] = str(getattr(self, 'today', '2026-01-15'))
+                elif field['kind'] == 'select':
+                    section_data[key] = field['options'][0]
+                else:
+                    section_data[key] = content.get(key, 'Sample prepared record')
+            requirement = records.PreOpeningRequirement.objects.create(
+                cdc=center,
+                section=section['key'],
+                data=section_data,
+            )
+            self.pdf(requirement, 'evidence', f"Sample {section['title']} proof; not an authorization")
+        draft_worker = self.make_cdw('cdw_draft', 'Grace', 'Navarro')
         draft = records.CDC.objects.create(name='Sample Pre-opening Draft Center', barangay=center.barangay,
-            assigned_cdw=self.users['cdw_empty'], max_capacity=20, capacity_per_session=20,
+            assigned_cdw=draft_worker, max_capacity=20, capacity_per_session=20,
             latitude=13.9320, longitude=121.6120, address='Sample proposed site, Lucena City',
             contact_person='Sample Nina Garcia', contact_number='00000000000')
         records.PreOpeningRequirement.objects.create(cdc=draft, section='basic',
-            data={'address': draft.address, 'contact_person': 'Sample Nina Garcia'})
+            data={'operating_hours': '07:30 to 11:30', 'capacity': '20'})
 
     def accreditation_scenarios(self):
         template = records.AccreditationRequest.objects.get(status='approved')
@@ -118,7 +225,7 @@ class Command(BaseSeeder):
             if records.AccreditationRequest.objects.filter(status=status).exists():
                 continue
             center = records.CDC.objects.create(name=f'Sample Application Center - {label}',
-                barangay=self.centers[-1].barangay, assigned_cdw=self.users['cdw_empty'],
+                barangay=self.centers[-1].barangay, assigned_cdw=None,
                 latitude=13.9314 + records.CDC.objects.count() * 0.0001, longitude=121.6115,
                 address='Sample proposed learning site, Lucena City', max_capacity=20, capacity_per_session=20,
                 accreditation_status='rejected' if status == 'rejected' else 'pending' if status in ['draft', 'not_yet_eligible'] else 'under_review')
@@ -138,7 +245,7 @@ class Command(BaseSeeder):
                 admin_remarks='Sample application denied: required evidence not supplied.' if status == 'rejected' else '', **scores)
         expired = records.CDC.objects.create(name='Sample Expired License Center', barangay=self.centers[-1].barangay,
             latitude=13.9330, longitude=121.6115,
-            assigned_cdw=self.users['cdw_empty'], max_capacity=20, capacity_per_session=20,
+            assigned_cdw=None, max_capacity=20, capacity_per_session=20,
             accreditation_status='expired', is_accredited=False, license_number='SAMPLE-EXPIRED-01',
             accreditation_date=self.today-timedelta(days=400), license_expiry_date=self.today-timedelta(days=35),
             accredited_by=self.admin, special_notes='Sample former center; no current enrollment while license is expired.')
