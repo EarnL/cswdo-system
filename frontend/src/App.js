@@ -153,7 +153,7 @@ function App() {
                   <Route path="regular-programs/:programSection" element={<RegularProgramsPage />} />
                   <Route path="regular-programs/:programSection/:recordId" element={<RegularProgramDetailPage />} />
                   <Route path="curriculum-assessment" element={<CDCCurriculumPage />} />
-                  <Route path="cdc-registration" element={<CDCRegistrationForm />} />
+                  <Route path="cdc-registration" element={<Navigate to="/admin/cdc-registrations" replace />} />
                   <Route path="cdc-registrations" element={<CDCRegistrationReviewPage />} />
                   <Route path="snp" element={<SNPPage />} />
                   <Route path="profile" element={<MyProfile />} />

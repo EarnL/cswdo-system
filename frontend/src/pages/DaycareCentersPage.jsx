@@ -256,11 +256,11 @@ function DaycareCentersPage() {
 
           {canOpenRegistration ? (
             <Link
-              to="/admin/cdc-registration"
+              to="/admin/cdc-registrations"
               className="lgu-button-primary"
             >
               <AppIcon name="registration" className="mr-2 h-4 w-4" />
-              Open CDC Registration
+              Review CDC Registrations
             </Link>
           ) : null}
         </div>
