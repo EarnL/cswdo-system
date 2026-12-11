@@ -244,7 +244,7 @@ function CDWDashboard() {
     },
     {
       title: 'Maintain Program Records',
-      text: 'Keep health, feeding, special needs, and program records updated.',
+      text: 'Keep health, feeding, ECCD checklist, and program records updated.',
       action: 'Open Records',
       icon: 'programs',
       to: '/cdw/regular-programs',
@@ -572,7 +572,7 @@ function CDWDashboard() {
               <WorkspaceSection title="Programs">
                 <ActionLink to="/cdw/regular-programs" icon="programs">Regular Programs</ActionLink>
                 <ActionLink to="/cdw/curriculum-assessment" icon="curriculum">Curriculum</ActionLink>
-                <ActionLink to="/cdw/special-needs" icon="children">Special Needs</ActionLink>
+                <ActionLink to="/cdw/special-needs" icon="children">ECCD Checklist</ActionLink>
               </WorkspaceSection>
             ) : null}
           </div>

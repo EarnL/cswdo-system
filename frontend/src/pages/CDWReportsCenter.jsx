@@ -250,7 +250,7 @@ function CDWReportsCenter() {
                 {[
                   { id: 'form6', route: '/cdw/report', heading: 'Child Development Worker Profile', description: 'Personal details, qualifications and work experience.', icon: 'profile', category: 'Worker profile' },
                   { id: 'form7', route: '/cdw/form7', heading: 'Child Development Center Profile', description: 'Center information, facilities and operating details.', icon: 'building', category: 'Center profile' },
-                  { id: 'special_needs', route: '/cdw/reports/special-needs-summary', heading: 'Special Needs Assessment Summary Report', description: 'Review saved assessment results by CDC and quarter.', icon: 'reports', category: 'Child development' },
+                  { id: 'special_needs', route: '/cdw/reports/special-needs-summary', heading: 'ECCD Child Development Summary Report', description: 'Review saved 7-domain ECCD Child\'s Record 2 results by CDC and quarter.', icon: 'reports', category: 'Child development' },
                   { id: 'automated', route: '/cdw/cdc-reports', heading: 'Center Report', description: 'Generate annual, quarterly or monthly reports from stored records.', icon: 'reports', category: 'Automated reports' },
                 ].map(card => <ReportEntryCard key={card.id} card={card} latest={reportsByType[card.id]?.[0]} loading={loading} automated={card.id === 'automated'} />)}
               </div>

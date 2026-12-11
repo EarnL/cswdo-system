@@ -13,10 +13,15 @@ class SpecialNeedsAssessment(models.Model):
     )
 
     RESULT_CHOICES = (
-        ('needs_monitoring', 'Re-test after 3 to 6 months'),
-        ('no_concern', 'Average development'),
-        ('for_referral', 'Suggests advanced development'),
-        ('needs_further_assessment', 'For further review'),
+        ('significant_delay', 'Suggests significant delay in overall development'),
+        ('slight_delay', 'Suggests slight delay in overall development'),
+        ('no_concern', 'Average overall development'),
+        ('slightly_advanced', 'Suggests slightly advanced development'),
+        ('highly_advanced', 'Suggests highly advanced development'),
+        # Legacy values kept for historical assessment records
+        ('needs_monitoring', 'Suggests slight delay (Re-test after 3 to 6 months)'),
+        ('for_referral', 'Suggests significant delay (For referral)'),
+        ('needs_further_assessment', 'Incomplete / For further review'),
     )
 
     ASSESSMENT_CHOICES = (

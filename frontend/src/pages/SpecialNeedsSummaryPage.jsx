@@ -48,7 +48,7 @@ export default function SpecialNeedsSummaryPage() {
   };
   return <div className="mx-auto max-w-6xl space-y-6">
     <Link to="/cdw/reports" className="font-semibold text-[#0f4b94]">Back to Monitoring Reports</Link>
-    <header><p className="mb-2 text-xs font-semibold uppercase tracking-wider text-[#0f4b94]">Monitoring Reports</p><h1 className="text-2xl font-bold text-slate-950">Special Needs Assessment Summary Report</h1><p className="mt-2 text-sm text-slate-500">Review saved assessment results before submitting to CSWDO.</p></header>
+    <header><p className="mb-2 text-xs font-semibold uppercase tracking-wider text-[#0f4b94]">Monitoring Reports</p><h1 className="text-2xl font-bold text-slate-950">ECCD Child Development Checklist Summary Report</h1><p className="mt-2 text-sm text-slate-500">Review saved 7-domain ECCD Child&apos;s Record 2 results before submitting to CSWDO.</p></header>
     {error && <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-700">{error}</p>}
     {report && <div role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-800">Report submitted for review. <Link className="font-semibold underline" to={`/cdw/reports/submissions/${report}`}>View submitted report</Link></div>}
     <form onSubmit={review} className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
@@ -63,7 +63,20 @@ export default function SpecialNeedsSummaryPage() {
       {preview.revision_report && <p className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">This submission updates returned report #{preview.revision_report}. Staff remarks: {preview.review_remarks || 'Review the assessment summary.'}</p>}
       <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
         <div className="flex flex-wrap items-start justify-between gap-3"><div><h2 className="text-lg font-semibold text-slate-900">{preview.cdc_name} / Q{preview.quarter} {preview.year}</h2><p className="mt-2 max-w-2xl text-sm text-slate-500">{preview.selection_rule}</p></div><span className="rounded-full bg-blue-50 px-3 py-2 text-sm font-semibold text-[#0f4b94]">{preview.children.length} children included</span></div>
-        <div className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">{Object.entries(preview.counts).map(([key, count]) => <div key={key} className="rounded-xl bg-slate-50 p-4"><p className="text-2xl font-semibold text-slate-900">{count}</p><p className="mt-1 text-xs text-slate-600">{{ no_concern: 'Average development', needs_monitoring: 'Re-test after 3 to 6 months', for_referral: 'Suggests advanced development', needs_further_assessment: 'For further review' }[key]}</p></div>)}</div>
+        <div className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+          {[
+            ['Significant Delay (≤69)', (preview.counts.significant_delay || 0) + (preview.counts.for_referral || 0)],
+            ['Slight Delay (70–79)', (preview.counts.slight_delay || 0) + (preview.counts.needs_monitoring || 0)],
+            ['Average (80–119)', preview.counts.no_concern || 0],
+            ['Slightly Advanced (120–129)', preview.counts.slightly_advanced || 0],
+            ['Highly Advanced (≥130)', preview.counts.highly_advanced || 0],
+          ].map(([label, count]) => (
+            <div key={label} className="rounded-xl bg-slate-50 p-4">
+              <p className="text-2xl font-semibold text-slate-900">{count}</p>
+              <p className="mt-1 text-xs text-slate-600">{label}</p>
+            </div>
+          ))}
+        </div>
         <h3 className="mb-3 mt-6 font-semibold">Included assessments</h3>
         <AssessmentRows rows={preview.children} />
         {!preview.children.length && <p className="py-5 text-sm text-slate-500">No complete, submitted assessments in this period. Complete and submit an assessment before generating this report.</p>}

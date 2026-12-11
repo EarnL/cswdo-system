@@ -5,6 +5,7 @@ import StudentAssessmentResultsPage, { AssessmentResults } from './StudentAssess
 import api from '../api';
 
 jest.mock('../api', () => ({ get: jest.fn() }));
+jest.mock('react-chartjs-2', () => ({ Line: () => <div data-testid="eccd-profile-chart" /> }));
 const first = { id: 7, assessment_type: 'first', result_label: 'Needs monitoring', status: 'submitted', status_label: 'Submitted', assessment_date: '2026-10-01' };
 const child = { id: 1, name: 'Sample Child', enrollment_match_status: { value: 'enrolled' }, latest_special_needs_assessment: first, assessment_history: [first] };
 

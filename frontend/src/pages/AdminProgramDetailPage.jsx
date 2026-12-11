@@ -7,10 +7,14 @@ import { buildProgramCards, statusClasses } from '../data/programDefinitions';
 const normalizeList = (payload) => Array.isArray(payload) ? payload : Array.isArray(payload?.results) ? payload.results : [];
 
 const resultTone = {
+  significant_delay: 'bg-rose-50 text-rose-700 border-rose-200',
+  slight_delay: 'bg-amber-50 text-amber-800 border-amber-200',
   no_concern: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+  slightly_advanced: 'bg-sky-50 text-sky-700 border-sky-200',
+  highly_advanced: 'bg-indigo-50 text-indigo-700 border-indigo-200',
   needs_monitoring: 'bg-amber-50 text-amber-700 border-amber-200',
-  needs_further_assessment: 'bg-orange-50 text-orange-700 border-orange-200',
-  for_referral: 'bg-sky-50 text-sky-700 border-sky-200',
+  needs_further_assessment: 'bg-slate-100 text-slate-700 border-slate-200',
+  for_referral: 'bg-rose-50 text-rose-700 border-rose-200',
 };
 
 const daycareProgramGuides = {
@@ -388,8 +392,8 @@ function AdminProgramDetailPage() {
                   <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                     <div className="rounded-xl bg-white px-3 py-2 text-center"><p className="text-[10px] font-black uppercase text-slate-400">Total</p><p className="font-black">{group.items.length}</p></div>
                     <div className="rounded-xl bg-white px-3 py-2 text-center"><p className="text-[10px] font-black uppercase text-slate-400">Submitted</p><p className="font-black">{group.counts.submitted || 0}</p></div>
-                    <div className="rounded-xl bg-white px-3 py-2 text-center"><p className="text-[10px] font-black uppercase text-slate-400">Monitoring</p><p className="font-black">{group.counts.needs_monitoring || 0}</p></div>
-                    <div className="rounded-xl bg-white px-3 py-2 text-center"><p className="text-[10px] font-black uppercase text-slate-400">Review</p><p className="font-black">{group.counts.needs_further_assessment || 0}</p></div>
+                    <div className="rounded-xl bg-white px-3 py-2 text-center"><p className="text-[10px] font-black uppercase text-slate-400">Follow-up</p><p className="font-black">{(group.counts.significant_delay || 0) + (group.counts.slight_delay || 0) + (group.counts.needs_monitoring || 0) + (group.counts.for_referral || 0)}</p></div>
+                    <div className="rounded-xl bg-white px-3 py-2 text-center"><p className="text-[10px] font-black uppercase text-slate-400">Average+</p><p className="font-black">{(group.counts.no_concern || 0) + (group.counts.slightly_advanced || 0) + (group.counts.highly_advanced || 0)}</p></div>
                   </div>
                 </div>
 
@@ -410,7 +414,7 @@ function AdminProgramDetailPage() {
                 </div>
               </article>
             ))}
-            {!program.items.length ? <div className="lgu-empty-state">No special needs assessment records were found yet.</div> : null}
+            {!program.items.length ? <div className="lgu-empty-state">No ECCD child development checklist records were found yet.</div> : null}
           </div>
         </section>
       ) : (

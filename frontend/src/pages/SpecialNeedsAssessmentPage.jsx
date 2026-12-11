@@ -2,17 +2,20 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import api from '../api';
 import FloatingDomainResults from '../components/FloatingDomainResults';
+import ECCDDomainProfileChart from '../components/ECCDDomainProfileChart';
 import useReportChanges from '../hooks/useReportChanges';
 import { loadAllAssessments } from '../utils/specialNeeds';
+import {
+  ECCD_RESULT_META as resultMeta,
+  OFFICIAL_STANDARD_SCORE_BANDS,
+  computeEccdAge,
+  interpretScaledScore,
+  interpretStandardScore,
+  rawToScaledScore,
+  sumScaledToStandardScore,
+} from '../utils/eccdNorms';
 
 import domains from '../data/specialNeedsDomains.json';
-
-const resultMeta = {
-  needs_monitoring: { label: 'Re-test after 3 to 6 months', tone: 'bg-amber-50 text-amber-700 border-amber-200', note: 'The ECCD form indicates re-testing after 3 to 6 months.' },
-  no_concern: { label: 'Average development', tone: 'bg-emerald-50 text-emerald-700 border-emerald-200', note: 'The child is within the average development range.' },
-  for_referral: { label: 'Suggests advanced development', tone: 'bg-sky-50 text-sky-700 border-sky-200', note: 'The ECCD form indicates advanced development.' },
-  needs_further_assessment: { label: 'For further review', tone: 'bg-orange-50 text-orange-700 border-orange-200', note: 'Review the scores and observations before final interpretation.' },
-};
 
 const assessmentOptions = [
   { value: 'first', label: '1st assessment' },
@@ -84,19 +87,6 @@ function mergeChildProfile(currentProfile, child, overwrite = true) {
   }, { ...currentProfile });
 }
 
-function computeResult(checklist, scoring = {}) {
-  const standardScore = Number(scoring.standard_score || 0);
-  if (standardScore >= 120) return 'for_referral';
-  if (standardScore >= 80) return 'no_concern';
-  if (standardScore > 0) return 'needs_monitoring';
-
-  const score = computeScore(checklist);
-  if (!score.scored) return 'needs_further_assessment';
-  if (score.percent >= 95) return 'for_referral';
-  if (score.percent >= 80) return 'no_concern';
-  return 'needs_monitoring';
-}
-
 function computeScore(checklist) {
   const allItems = Object.values(checklist || {}).flat();
   const scored = allItems.filter((item) => item.present);
@@ -113,16 +103,28 @@ function computeScore(checklist) {
   };
 }
 
-function scoreDomains(checklist) {
+function scoreDomains(checklist, ageBracket = '4.1-5.0', manualScaled = {}, manualOverride = false) {
   return domains.reduce((acc, domain) => {
     const items = checklist[domain.key] || [];
+    const answered = items.filter((item) => item.present).length;
+    const rawScore = items.filter((item) => item.present === 'present').length;
+    const unableScore = items.filter((item) => item.present === 'unable').length;
+    const autoScaled = answered ? rawToScaledScore(domain.key, rawScore, ageBracket) : null;
+    const manualVal = manualScaled?.[domain.key];
+    const hasManual = manualOverride && manualVal !== '' && manualVal !== null && manualVal !== undefined && Number.isFinite(Number(manualVal));
+    const effectiveScaled = hasManual ? Number(manualVal) : autoScaled;
+    const scaledMeta = interpretScaledScore(effectiveScaled);
     acc[domain.key] = {
-      raw_score: items.filter((item) => item.present === 'present').length,
-      unable_score: items.filter((item) => item.present === 'unable').length,
+      raw_score: rawScore,
+      unable_score: unableScore,
+      answered,
       total: items.length,
-      percent: items.filter((item) => item.present).length
-        ? Math.round((items.filter((item) => item.present === 'present').length / items.filter((item) => item.present).length) * 100)
-        : 0,
+      percent: answered ? Math.round((rawScore / answered) * 100) : 0,
+      auto_scaled_score: autoScaled,
+      scaled_score: effectiveScaled,
+      scaled_status: scaledMeta.value,
+      scaled_label: scaledMeta.label,
+      scaled_tone: scaledMeta.tone,
     };
     return acc;
   }, {});
@@ -142,7 +144,7 @@ function summarizeChildAssessments(child, childAssessments) {
   const latest = sorted[0] || null;
   const completed = new Set(childAssessments.filter((item) => item.status === 'submitted').map((item) => item.assessment_type));
   const draftCount = childAssessments.filter((item) => item.status === 'draft').length;
-  const monitoringCount = childAssessments.filter((item) => ['needs_monitoring', 'needs_further_assessment'].includes(item.result)).length;
+  const monitoringCount = childAssessments.filter((item) => ['significant_delay', 'slight_delay', 'needs_monitoring', 'for_referral', 'needs_further_assessment'].includes(item.result)).length;
   const averagePercent = childAssessments.length
     ? Math.round(childAssessments.reduce((sum, item) => sum + assessmentScorePercent(item), 0) / childAssessments.length)
     : 0;
@@ -239,6 +241,7 @@ function SpecialNeedsAssessmentPage() {
     scoring: {
       scaled_scores: domains.reduce((acc, domain) => ({ ...acc, [domain.key]: '' }), {}),
       standard_score: '',
+      manual_override: false,
     },
     remarks: '',
   });
@@ -246,9 +249,40 @@ function SpecialNeedsAssessmentPage() {
   const changes = useReportChanges({ form, selectedChildId }, !loading && isForm);
 
   const selectedChild = children.find((child) => String(child.id) === String(selectedChildId));
+  const ageInfo = useMemo(
+    () => computeEccdAge(
+      form.child_profile.date_of_birth || selectedChild?.date_of_birth,
+      form.assessment_date,
+      selectedChild?.age,
+    ),
+    [form.child_profile.date_of_birth, form.assessment_date, selectedChild?.age, selectedChild?.date_of_birth],
+  );
   const score = computeScore(form.checklist);
-  const result = computeResult(form.checklist, form.scoring);
-  const domainScores = scoreDomains(form.checklist);
+  const domainScores = scoreDomains(
+    form.checklist,
+    ageInfo.bracket,
+    form.scoring.scaled_scores,
+    Boolean(form.scoring.manual_override),
+  );
+  const effectiveScaledScores = useMemo(
+    () => domains.reduce((acc, domain) => {
+      const value = domainScores[domain.key]?.scaled_score;
+      if (value !== null && value !== undefined) acc[domain.key] = value;
+      return acc;
+    }, {}),
+    [domainScores],
+  );
+  const allDomainsHaveScaled = Object.keys(effectiveScaledScores).length === domains.length;
+  const sumOfScaledScores = allDomainsHaveScaled
+    ? Object.values(effectiveScaledScores).reduce((sum, val) => sum + Number(val), 0)
+    : null;
+  const autoStandardScore = sumOfScaledScores !== null ? sumScaledToStandardScore(sumOfScaledScores) : null;
+  const effectiveStandardScore = form.scoring.manual_override && form.scoring.standard_score !== '' && Number(form.scoring.standard_score) > 0
+    ? Number(form.scoring.standard_score)
+    : autoStandardScore;
+  const result = score.scored === 0 && !(form.scoring.manual_override && Number(form.scoring.standard_score) > 0)
+    ? 'needs_further_assessment'
+    : interpretStandardScore(effectiveStandardScore);
   const selectedAssessmentLabel = assessmentOptions.find((option) => option.value === form.assessment_type)?.label || 'assessment';
 
   const completedAssessmentsByChild = useMemo(() => {
@@ -329,7 +363,11 @@ function SpecialNeedsAssessmentPage() {
             const id = `${domain.key}_${index + 1}`;
             return { id, label, present: '', comments: '', ...(item.checklist?.[domain.key] || []).find(row => row.id === id) };
           })])),
-          scoring: { scaled_scores: item.domain_scores?.scaled_scores || Object.fromEntries(domains.map(domain => [domain.key, item.domain_scores?.[domain.key]?.scaled_score ?? ''])), standard_score: item.domain_scores?.standard_score ?? '' },
+          scoring: {
+            scaled_scores: item.domain_scores?.scaled_scores || Object.fromEntries(domains.map(domain => [domain.key, item.domain_scores?.[domain.key]?.scaled_score ?? ''])),
+            standard_score: item.domain_scores?.standard_score ?? '',
+            manual_override: Boolean(item.domain_scores?.manual_override),
+          },
           remarks: item.remarks || '',
         });
         return;
@@ -353,7 +391,7 @@ function SpecialNeedsAssessmentPage() {
       }));
     } catch (err) {
       console.error(err);
-      setError('Failed to load special needs assessment records.');
+      setError('Failed to load ECCD checklist records.');
     } finally {
       setLoading(false);
     }
@@ -395,8 +433,29 @@ function SpecialNeedsAssessmentPage() {
     acc[item.result] = (acc[item.result] || 0) + 1;
     acc.drafts += item.status === 'draft' ? 1 : 0;
     acc.submitted += item.status === 'submitted' ? 1 : 0;
+    if (['significant_delay', 'slight_delay', 'needs_monitoring', 'for_referral'].includes(item.result)) {
+      acc.followUp += 1;
+    }
     return acc;
-  }, { total: 0, drafts: 0, submitted: 0, no_concern: 0, needs_monitoring: 0, needs_further_assessment: 0, for_referral: 0 }), [assessments]);
+  }, { total: 0, drafts: 0, submitted: 0, followUp: 0, no_concern: 0, needs_monitoring: 0, needs_further_assessment: 0, for_referral: 0, significant_delay: 0, slight_delay: 0, slightly_advanced: 0, highly_advanced: 0 }), [assessments]);
+
+  const profileChartSeries = useMemo(() => {
+    const history = (assessmentsByChild[String(selectedChildId)] || [])
+      .filter((item) => String(item.id) !== String(editingId || ''))
+      .sort((a, b) => ['first', 'second', 'third'].indexOf(a.assessment_type) - ['first', 'second', 'third'].indexOf(b.assessment_type));
+    const stageLabels = { first: '1st Assessment', second: '2nd Assessment', third: '3rd Assessment' };
+    const entries = history.map((item) => ({
+      stage: item.assessment_type,
+      label: `${stageLabels[item.assessment_type] || 'Saved'} (${item.assessment_date || ''})`,
+      scaledScores: item.domain_scores?.scaled_scores || {},
+    }));
+    entries.push({
+      stage: form.assessment_type,
+      label: `${stageLabels[form.assessment_type] || 'Current'} (Current)`,
+      scaledScores: effectiveScaledScores,
+    });
+    return entries;
+  }, [assessmentsByChild, editingId, effectiveScaledScores, form.assessment_type, selectedChildId]);
 
   const updateProfile = (name, value) => setForm((current) => ({
     ...current,
@@ -439,6 +498,7 @@ function SpecialNeedsAssessmentPage() {
       scoring: {
         scaled_scores: domains.reduce((acc, domain) => ({ ...acc, [domain.key]: '' }), {}),
         standard_score: '',
+        manual_override: false,
       },
       remarks: '',
     }));
@@ -454,6 +514,7 @@ function SpecialNeedsAssessmentPage() {
       scoring: {
         scaled_scores: domains.reduce((acc, domain) => ({ ...acc, [domain.key]: '' }), {}),
         standard_score: '',
+        manual_override: false,
       },
       remarks: '',
     }));
@@ -463,7 +524,7 @@ function SpecialNeedsAssessmentPage() {
 
   const saveAssessment = async (status) => {
     if (activeRole !== 'cdw') {
-      setError('Only CDW users can encode Special Needs Assessments.');
+      setError('Only CDW users can encode ECCD Child Development Checklists.');
       return;
     }
     const matchedChild = selectedChild || children.find((child) => child.name.toLowerCase() === (form.child_profile.child_name || '').trim().toLowerCase());
@@ -493,8 +554,11 @@ function SpecialNeedsAssessmentPage() {
       checklist: form.checklist,
       domain_scores: {
         ...domainScores,
-        scaled_scores: form.scoring.scaled_scores,
-        standard_score: form.scoring.standard_score,
+        scaled_scores: form.scoring.manual_override ? form.scoring.scaled_scores : effectiveScaledScores,
+        sum_of_scaled_scores: sumOfScaledScores,
+        standard_score: form.scoring.manual_override ? form.scoring.standard_score : (effectiveStandardScore ?? ''),
+        manual_override: Boolean(form.scoring.manual_override),
+        age_info: ageInfo,
         interpretation: resultMeta[result].label,
       },
       score_summary: score,
@@ -535,7 +599,7 @@ function SpecialNeedsAssessmentPage() {
       const url = window.URL.createObjectURL(new Blob([response.data], { type: 'text/html' }));
       const link = document.createElement('a');
       link.href = url;
-      link.download = `special-needs-assessment-${item.child_name || item.id}.html`;
+      link.download = `eccd-checklist-${item.child_name || item.id}.html`;
       document.body.appendChild(link);
       link.click();
       link.remove();
@@ -548,7 +612,7 @@ function SpecialNeedsAssessmentPage() {
   if (activeRole !== 'cdw') {
     return (
       <div className="rounded-3xl border border-amber-200 bg-amber-50 p-6 text-sm font-semibold text-amber-800">
-        Special Needs Assessment encoding is available only to CDW users. Staff and Admin may review submitted summaries through Reports.
+        ECCD Child Development Checklist encoding is available only to CDW users. Staff and Admin may review submitted summaries through Reports and Program Monitoring.
       </div>
     );
   }
@@ -559,16 +623,16 @@ function SpecialNeedsAssessmentPage() {
       <section className="rounded-3xl border border-slate-200 bg-white p-5 shadow-[0_22px_60px_-42px_rgba(15,23,42,0.55)]">
         <div className="flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
           <div>
-            <p className="text-xs font-black uppercase tracking-[0.2em] text-[#0f4b94]">Special Needs Assessment</p>
-            <h1 className="mt-2 text-2xl font-black text-slate-950">{isForm ? (assessmentId ? 'View Assessment' : 'New Assessment') : 'Assessment Records'}</h1>
-            <p className="mt-1 max-w-4xl text-sm text-slate-500">{isForm ? "ECCD Checklist, Child's Record 2" : 'Review saved assessments or start a new checklist.'}</p>
+            <p className="text-xs font-black uppercase tracking-[0.2em] text-[#0f4b94]">ECCD Child Development Checklist</p>
+            <h1 className="mt-2 text-2xl font-black text-slate-950">{isForm ? (assessmentId ? 'View Assessment' : 'New Assessment') : 'ECCD Checklist Records'}</h1>
+            <p className="mt-1 max-w-4xl text-sm text-slate-500">{isForm ? "Revised Philippine ECCD Checklist — Child's Record 2 (Ages 3.1 to 5.11 years)" : 'Review saved 7-domain ECCD checklists or start a new assessment for an enrolled child.'}</p>
           </div>
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
             {[
               ['Assessed', stats.total, 'bg-blue-50 text-blue-800 border-blue-200'],
               ['Drafts', stats.drafts, 'bg-slate-50 text-slate-800 border-slate-200'],
               ['Submitted', stats.submitted, 'bg-emerald-50 text-emerald-800 border-emerald-200'],
-              ['Re-test', stats.needs_monitoring, 'bg-amber-50 text-amber-800 border-amber-200'],
+              ['Follow-up', stats.followUp, 'bg-amber-50 text-amber-800 border-amber-200'],
             ].map(([label, value, tone]) => (
               <div key={label} className={`rounded-2xl border px-3 py-2 ${tone}`}>
                 <p className="text-[11px] font-black uppercase">{label}</p>
@@ -667,6 +731,27 @@ function SpecialNeedsAssessmentPage() {
               ].map(([key, label]) => <label key={key} className="block text-sm font-bold text-slate-700">{label}<input type={key === 'date_of_birth' ? 'date' : 'text'} value={form.child_profile[key] || ''} onChange={(event) => updateProfile(key, event.target.value)} className="mt-2 w-full rounded-xl border border-slate-300 px-3 py-2" /></label>)}
               </div>
               {selectedChild ? <p className="mt-4 text-sm font-semibold text-slate-500">Linked child record: Age {selectedChild.age}, {selectedChild.cdc_name}, {selectedChild.barangay_name}, CDW {selectedChild.assigned_cdw_name}</p> : null}
+              <div className="mt-4 rounded-2xl border border-sky-200 bg-sky-50/70 p-4">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <p className="text-[11px] font-black uppercase tracking-wide text-[#0f4b94]">Official ECCD Chronological Age (30-Day Rule, No Rounding)</p>
+                    <p className="mt-1 text-base font-black text-slate-950">
+                      Age on Assessment Date: <span className="text-[#0f4b94]">{ageInfo.label}</span>
+                      {!ageInfo.is_estimated ? <span className="ml-2 text-xs font-bold text-slate-500">({ageInfo.decimal_label} yrs)</span> : null}
+                    </p>
+                  </div>
+                  <span className="rounded-full border border-sky-300 bg-white px-3 py-1 text-xs font-black text-[#0f4b94]">
+                    Active Norm Table: {ageInfo.bracket_label}
+                  </span>
+                </div>
+                {ageInfo.out_of_range_note ? (
+                  <p className="mt-2 text-xs font-semibold text-amber-800">{ageInfo.out_of_range_note}</p>
+                ) : (
+                  <p className="mt-1.5 text-xs text-slate-600">
+                    Raw scores are automatically converted into Scaled Scores (1–19) and Standard Score using the official Philippine ECCD Child&apos;s Record 2 table for ages {ageInfo.bracket_label}.
+                  </p>
+                )}
+              </div>
             </div>
           </section>
 
@@ -715,66 +800,152 @@ function SpecialNeedsAssessmentPage() {
             </section>
           ))}
 
-          <section className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm">
-            <h2 className="text-xl font-black text-[#0f4b94]">Raw Scores, Scaled Scores, and Interpretation</h2>
-            <div className="mt-4 overflow-x-auto rounded-2xl border border-slate-200">
+          <section className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm space-y-5">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <p className="text-xs font-black uppercase tracking-[0.18em] text-[#0f4b94]">Official ECCD Child&apos;s Record 2 Scoring</p>
+                <h2 className="mt-1 text-xl font-black text-slate-950">Raw Scores, Scaled Scores, and Standard Score</h2>
+                <p className="mt-1 text-xs text-slate-500">
+                  Auto-converted using the <strong>{ageInfo.bracket_label}</strong> official Philippine ECCD norm table.
+                </p>
+              </div>
+              <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-bold text-slate-700">
+                <input
+                  type="checkbox"
+                  checked={Boolean(form.scoring.manual_override)}
+                  onChange={(event) => {
+                    const nextManual = event.target.checked;
+                    setForm((current) => ({
+                      ...current,
+                      scoring: {
+                        ...current.scoring,
+                        manual_override: nextManual,
+                        scaled_scores: nextManual ? { ...effectiveScaledScores } : domains.reduce((acc, d) => ({ ...acc, [d.key]: '' }), {}),
+                        standard_score: nextManual ? (effectiveStandardScore ?? '') : '',
+                      },
+                    }));
+                  }}
+                />
+                Manual Paper-Table Override
+              </label>
+            </div>
+
+            <div className="overflow-x-auto rounded-2xl border border-slate-200">
               <table className="w-full border-collapse text-sm">
                 <thead>
                   <tr className="bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-500">
                     <th className="border-b border-slate-200 px-3 py-3">Domain</th>
                     <th className="border-b border-slate-200 px-3 py-3">Raw Score</th>
-                    <th className="border-b border-slate-200 px-3 py-3">Scaled Score</th>
+                    <th className="border-b border-slate-200 px-3 py-3">Scaled Score (1–19)</th>
+                    <th className="border-b border-slate-200 px-3 py-3">Domain Interpretation</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {domains.map((domain) => (
-                    <tr key={domain.key} className="border-b border-slate-200 last:border-b-0">
-                      <td className="px-3 py-3 font-bold text-slate-800">{domain.title.replace(' Domain', '')}</td>
-                      <td className="px-3 py-3 font-black text-slate-700">{domainScores[domain.key]?.raw_score || 0}</td>
-                      <td className="px-3 py-3">
+                  {domains.map((domain) => {
+                    const ds = domainScores[domain.key] || {};
+                    const scaledDisplay = ds.scaled_score ?? '';
+                    return (
+                      <tr key={domain.key} className="border-b border-slate-200 last:border-b-0">
+                        <td className="px-3 py-3 font-bold text-slate-800">{domain.title.replace(' Domain', '')}</td>
+                        <td className="px-3 py-3 font-black text-slate-700">
+                          {ds.raw_score || 0} <span className="text-xs font-semibold text-slate-400">/ {domain.items.length}</span>
+                        </td>
+                        <td className="px-3 py-3">
+                          {form.scoring.manual_override ? (
+                            <input
+                              type="number"
+                              min="1"
+                              max="19"
+                              value={form.scoring.scaled_scores[domain.key] ?? ''}
+                              onChange={(event) => setForm((current) => ({
+                                ...current,
+                                scoring: {
+                                  ...current.scoring,
+                                  scaled_scores: { ...current.scoring.scaled_scores, [domain.key]: event.target.value },
+                                },
+                              }))}
+                              placeholder="1-19"
+                              className="w-24 rounded-xl border border-slate-300 px-3 py-1.5 font-bold"
+                            />
+                          ) : (
+                            <span className="inline-flex min-w-[2.5rem] items-center justify-center rounded-lg bg-slate-100 px-2.5 py-1 text-sm font-black text-[#0f4b94]">
+                              {scaledDisplay !== '' ? scaledDisplay : '—'}
+                            </span>
+                          )}
+                        </td>
+                        <td className="px-3 py-3">
+                          <span className={`inline-flex rounded-full border px-2.5 py-1 text-xs font-bold ${ds.scaled_tone || 'bg-slate-100 text-slate-600 border-slate-200'}`}>
+                            {ds.scaled_label || 'Not scored'}
+                          </span>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                  <tr className="bg-slate-50">
+                    <td className="px-3 py-3 font-black text-slate-900">Sum of Scaled Scores</td>
+                    <td className="px-3 py-3 text-xs font-semibold text-slate-500">All 7 domains</td>
+                    <td className="px-3 py-3 font-black text-slate-950" colSpan="2">
+                      {sumOfScaledScores !== null ? sumOfScaledScores : 'Answer at least 1 item in each of the 7 domains'}
+                    </td>
+                  </tr>
+                  <tr className="bg-blue-50/60">
+                    <td className="px-3 py-3 font-black text-[#0f4b94]">Standard Score</td>
+                    <td className="px-3 py-3 text-xs font-semibold text-slate-500">Development Index</td>
+                    <td className="px-3 py-3" colSpan="2">
+                      {form.scoring.manual_override ? (
                         <input
                           type="number"
-                          min="1"
-                          max="19"
-                          value={form.scoring.scaled_scores[domain.key] || ''}
-                          onChange={(event) => setForm((current) => ({
-                            ...current,
-                            scoring: {
-                              ...current.scoring,
-                              scaled_scores: { ...current.scoring.scaled_scores, [domain.key]: event.target.value },
-                            },
-                          }))}
-                          placeholder="1-19"
-                          className="w-full rounded-xl border border-slate-300 px-3 py-2"
+                          value={form.scoring.standard_score}
+                          onChange={(event) => setForm((current) => ({ ...current, scoring: { ...current.scoring, standard_score: event.target.value } }))}
+                          className="w-32 rounded-xl border border-slate-300 bg-white px-3 py-1.5 font-black text-[#0f4b94]"
                         />
-                      </td>
-                    </tr>
-                  ))}
-                  <tr className="bg-slate-50">
-                    <td className="px-3 py-3 font-black text-slate-900">Standard Score</td>
-                    <td className="px-3 py-3 font-black text-slate-700" colSpan="2">
-                      <input
-                        type="number"
-                        value={form.scoring.standard_score}
-                        onChange={(event) => setForm((current) => ({ ...current, scoring: { ...current.scoring, standard_score: event.target.value } }))}
-                        className="w-full rounded-xl border border-slate-300 px-3 py-2"
-                      />
+                      ) : (
+                        <span className="text-xl font-black text-[#0f4b94]">
+                          {effectiveStandardScore !== null ? effectiveStandardScore : '—'}
+                        </span>
+                      )}
                     </td>
                   </tr>
                   <tr>
-                    <td className="px-3 py-3 font-black text-slate-900">Interpretation</td>
-                    <td className="px-3 py-3" colSpan="2"><span className={`rounded-full border px-3 py-1 text-xs font-black ${resultMeta[result].tone}`}>{resultMeta[result].label}</span></td>
+                    <td className="px-3 py-3 font-black text-slate-900">Official ECCD Interpretation</td>
+                    <td className="px-3 py-3" colSpan="3">
+                      <span className={`inline-flex rounded-full border px-3 py-1 text-xs font-black ${resultMeta[result].tone}`}>
+                        {resultMeta[result].label}
+                      </span>
+                      <p className="mt-1.5 text-xs text-slate-600">{resultMeta[result].note}</p>
+                    </td>
                   </tr>
                 </tbody>
               </table>
             </div>
+
+            <div className="grid gap-2 sm:grid-cols-5">
+              {OFFICIAL_STANDARD_SCORE_BANDS.map((band) => {
+                const isActive = result === band.key;
+                return (
+                  <div
+                    key={band.key}
+                    className={`rounded-xl border p-2.5 text-xs transition ${
+                      isActive ? `${band.tone} ring-2 ring-[#0f4b94]` : 'border-slate-200 bg-slate-50/70 text-slate-600'
+                    }`}
+                  >
+                    <p className="font-black">{band.range}</p>
+                    <p className="mt-0.5 font-semibold leading-4">{band.label.replace('Suggests ', '').replace(' in overall development', '')}</p>
+                  </div>
+                );
+              })}
+            </div>
+
+            <ECCDDomainProfileChart series={profileChartSeries} />
           </section>
 
           <section className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <p className="text-xs font-black uppercase tracking-[0.2em] text-[#0f4b94]">Examiner Notes and Observations</p>
-                <span className={`mt-2 inline-flex rounded-full border px-3 py-1 text-sm font-black ${resultMeta[result].tone}`}>{resultMeta[result].label} | {score.percent}%</span>
+                <span className={`mt-2 inline-flex rounded-full border px-3 py-1 text-sm font-black ${resultMeta[result].tone}`}>
+                  {resultMeta[result].label}{effectiveStandardScore ? ` | Standard Score ${effectiveStandardScore}` : ''}
+                </span>
               </div>
               <button type="button" onClick={resetForm} className="rounded-xl border border-slate-300 px-4 py-2 text-sm font-black text-slate-700">New Assessment</button>
             </div>
@@ -790,19 +961,32 @@ function SpecialNeedsAssessmentPage() {
         </form>
         </fieldset></div>
         <FloatingDomainResults answered={score.scored} total={score.total}>
+              <div className="rounded-xl border border-sky-200 bg-sky-50 px-3 py-2 text-xs">
+                <p className="font-bold text-[#0f4b94]">Age Bracket: {ageInfo.bracket_label}</p>
+                <p className="text-slate-600">{ageInfo.label}</p>
+              </div>
               {domains.map(domain => {
                 const items = form.checklist[domain.key] || [];
                 const answered = items.filter(item => ['present', 'unable'].includes(item.present)).length;
-                const raw = domainScores[domain.key]?.raw_score || 0;
+                const ds = domainScores[domain.key] || {};
+                const raw = ds.raw_score || 0;
                 return <div key={domain.key} className="border-b border-slate-100 pb-3">
-                  <p className="text-sm font-semibold text-slate-800">{domain.title.replace(' Domain', '')}</p>
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-sm font-semibold text-slate-800">{domain.title.replace(' Domain', '')}</p>
+                    {ds.scaled_score !== null && ds.scaled_score !== undefined ? (
+                      <span className="rounded-md bg-blue-50 px-2 py-0.5 text-xs font-black text-[#0f4b94]">Scaled {ds.scaled_score}</span>
+                    ) : null}
+                  </div>
                   <div className="my-2 h-1.5 overflow-hidden rounded bg-slate-100"><div className="h-full bg-[#0f4b94]" style={{ width: `${answered / domain.items.length * 100}%` }} /></div>
-                  <p className="text-xs text-slate-600">Raw score {raw} / {answered}/{domain.items.length} answered</p>
-                  <p className="mt-1 text-xs text-slate-500">{answered < domain.items.length ? 'Incomplete' : `${raw} skills demonstrated; ${answered - raw} unable`}</p>
+                  <p className="text-xs text-slate-600">Raw {raw} | {answered}/{domain.items.length} answered</p>
+                  <p className="mt-1 text-xs text-slate-500">{answered < domain.items.length ? 'Incomplete' : ds.scaled_label}</p>
                 </div>;
               })}
-              <p className="text-sm font-semibold text-[#0f4b94]">{score.unscored ? 'Provisional: ' : ''}{resultMeta[result].label}</p>
-              <p className="text-xs text-slate-500">Domain scores describe observed skills. Scaled and standard scores require the existing scoring reference.</p>
+              <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
+                <p className="text-xs font-bold uppercase text-slate-500">Standard Score: {effectiveStandardScore ?? '—'}</p>
+                <p className="mt-1 text-sm font-semibold text-[#0f4b94]">{score.unscored ? 'Provisional: ' : ''}{resultMeta[result].label}</p>
+                <p className="mt-1 text-xs text-slate-500">Auto-computed using official Philippine ECCD Child&apos;s Record 2 age-bracket norm tables.</p>
+              </div>
         </FloatingDomainResults>
         </div>
       ) : null}

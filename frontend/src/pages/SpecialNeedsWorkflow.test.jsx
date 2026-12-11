@@ -6,6 +6,7 @@ import SpecialNeedsAssessmentPage from './SpecialNeedsAssessmentPage';
 import SpecialNeedsSummaryPage from './SpecialNeedsSummaryPage';
 
 jest.mock('../api', () => ({ get: jest.fn(), post: jest.fn(), put: jest.fn() }));
+jest.mock('react-chartjs-2', () => ({ Line: () => <div data-testid="eccd-profile-chart" /> }));
 configure({ asyncUtilTimeout: 15000 });
 jest.setTimeout(40000);
 const child = { id: 1, name: 'Saved Child', current_status: 'enrolled', cdc: 2, cdc_name: 'Assigned Center', assigned_cdw_name: 'Assigned Worker' };

@@ -77,7 +77,7 @@ const staffQuickLinks = [
   { label: 'Population & Map', desc: 'Heatmap & teacher ratios', to: '/staff/population-map' },
   { label: 'Service Coverage Gaps', desc: 'Underserved barangays', to: '/staff/service-gap-analytics' },
   { label: 'National Standards', desc: 'ECCD benchmark scores', to: '/staff/national-benchmark' },
-  { label: 'Special Needs Results', desc: 'Child screening records', to: '/staff/operations/special-needs' },
+  { label: 'ECCD Checklist Results', desc: '7-domain child development records', to: '/staff/operations/special-needs' },
 ];
 
 function RoleDashboard({ role }) {

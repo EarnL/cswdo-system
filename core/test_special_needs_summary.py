@@ -136,3 +136,53 @@ class AssessmentSummaryTests(TestCase):
         self.assertFalse(completion(checklist)['complete'])
         frontend = Path(settings.BASE_DIR) / 'frontend/src/data/specialNeedsDomains.json'
         self.assertEqual(json.loads(frontend.read_text()), DOMAINS)
+
+    def test_official_eccd_age_calculation_and_norm_conversion(self):
+        from core.services.eccd_norms import (
+            compute_eccd_age,
+            interpret_standard_score,
+            raw_to_scaled_score,
+            sum_scaled_to_standard_score,
+        )
+        from core.services.assessment_scoring_service import score_assessment
+
+        # 30-day rule, no rounding: DOB 2022-05-20, Assessment 2026-01-10 -> 3 yrs, 7 mos (3.1-4.0)
+        age = compute_eccd_age(date(2022, 5, 20), date(2026, 1, 10))
+        self.assertEqual((age['years'], age['months'], age['bracket']), (3, 7, '3.1-4.0'))
+
+        # Normal 3.5-year-old scoring ~68% raw (GM=10, FM=8, SH=19, RL=4, EL=6, Cog=8, SE=19)
+        target_raws = {
+            'gross_motor': 10, 'fine_motor': 8, 'self_help': 19,
+            'receptive_language': 4, 'expressive_language': 6,
+            'cognitive': 8, 'social_emotional': 19,
+        }
+        checklist = {}
+        for domain in DOMAINS:
+            key = domain['key']
+            present_count = target_raws[key]
+            checklist[key] = [
+                {
+                    'id': f'{key}_{index + 1}',
+                    'label': label,
+                    'present': 'present' if index < present_count else 'unable',
+                    'comments': '',
+                }
+                for index, label in enumerate(domain['items'])
+            ]
+        _, scores, result = score_assessment(
+            checklist, {}, date_of_birth=date(2022, 7, 1), assessment_date=date(2026, 1, 15)
+        )
+        self.assertEqual(scores['age_info']['bracket'], '3.1-4.0')
+        self.assertEqual(scores['sum_of_scaled_scores'], 66)
+        self.assertEqual(scores['standard_score'], 91)
+        self.assertEqual(result, 'no_concern')
+
+        # Verify all 5 official Standard Score bands
+        self.assertEqual(interpret_standard_score(65)['result'], 'significant_delay')
+        self.assertEqual(interpret_standard_score(75)['result'], 'slight_delay')
+        self.assertEqual(interpret_standard_score(100)['result'], 'no_concern')
+        self.assertEqual(interpret_standard_score(125)['result'], 'slightly_advanced')
+        self.assertEqual(interpret_standard_score(135)['result'], 'highly_advanced')
+        self.assertEqual(sum_scaled_to_standard_score(72), 100)
+        self.assertEqual(raw_to_scaled_score('gross_motor', 13, '3.1-4.0'), 14)
+        self.assertEqual(raw_to_scaled_score('gross_motor', 13, '5.1-5.11'), 11)

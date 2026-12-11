@@ -1,6 +1,7 @@
 from rest_framework import serializers
 
 from core.models import AcademicYear, Child, ChildHealthRecord, SpecialNeedsAssessment
+from core.services.eccd_norms import scaled_score_interpretation
 
 
 DOMAIN_LABELS = {
@@ -23,12 +24,20 @@ def domain_status(percent):
 
 
 def overall_status_from_domains(domains, result):
+    if result in ('significant_delay', 'for_referral', 'needs_further_assessment'):
+        return {'value': 'needs_intervention', 'label': 'Suggests Significant Delay / Review'}
+    if result in ('slight_delay', 'needs_monitoring'):
+        return {'value': 'needs_monitoring', 'label': 'Suggests Slight Delay (Re-test)'}
+    if result == 'highly_advanced':
+        return {'value': 'on_track', 'label': 'Highly Advanced Development'}
+    if result == 'slightly_advanced':
+        return {'value': 'on_track', 'label': 'Slightly Advanced Development'}
     values = [item.get('status') for item in domains]
-    if 'needs_intervention' in values or result == 'needs_further_assessment':
-        return {'value': 'needs_intervention', 'label': 'Needs Intervention'}
-    if 'needs_monitoring' in values or result == 'needs_monitoring':
+    if 'significant_delay' in values or 'needs_intervention' in values:
+        return {'value': 'needs_intervention', 'label': 'Needs Domain Follow-up'}
+    if 'slight_delay' in values or 'needs_monitoring' in values:
         return {'value': 'needs_monitoring', 'label': 'Needs Monitoring'}
-    return {'value': 'on_track', 'label': 'On Track'}
+    return {'value': 'on_track', 'label': 'Average Overall Development'}
 
 
 class ChildSerializer(serializers.ModelSerializer):
@@ -185,6 +194,7 @@ class ChildSerializer(serializers.ModelSerializer):
     def _serialize_assessment(self, assessment, include_domains=False):
         if not assessment:
             return None
+        domain_scores = assessment.domain_scores or {}
         payload = {
             'id': assessment.id,
             'assessment_type': assessment.assessment_type,
@@ -195,6 +205,11 @@ class ChildSerializer(serializers.ModelSerializer):
             'status_label': assessment.get_status_display(),
             'examiner_name': assessment.examiner_name or (assessment.assessed_by.username if assessment.assessed_by else ''),
             'remarks': assessment.remarks,
+            'standard_score': domain_scores.get('standard_score'),
+            'sum_of_scaled_scores': domain_scores.get('sum_of_scaled_scores'),
+            'age_info': domain_scores.get('age_info'),
+            'recommended_action': domain_scores.get('recommended_action', ''),
+            'scaled_scores': domain_scores.get('scaled_scores') or {},
         }
         if include_domains:
             payload['domains'] = self._domain_results(assessment)
@@ -202,23 +217,38 @@ class ChildSerializer(serializers.ModelSerializer):
 
     def _domain_results(self, assessment):
         domain_scores = assessment.domain_scores or {}
+        scaled_map = domain_scores.get('scaled_scores') or {}
         results = []
-        for key, values in domain_scores.items():
-            if key in ['scaled_scores', 'standard_score'] or not isinstance(values, dict):
+        for key in DOMAIN_LABELS:
+            values = domain_scores.get(key)
+            if not isinstance(values, dict):
                 continue
             total = int(values.get('total') or 0)
             raw_score = int(values.get('raw_score') or 0)
             percent = int(values.get('percent') or ((raw_score / total) * 100 if total else 0))
-            status = domain_status(percent)
+            scaled_score = values.get('scaled_score')
+            if scaled_score in ('', None):
+                scaled_score = scaled_map.get(key)
+            if scaled_score not in ('', None):
+                scaled_meta = scaled_score_interpretation(scaled_score)
+                status_value = scaled_meta['value']
+                status_label = scaled_meta['label']
+                requires_attention = scaled_meta['requires_attention']
+            else:
+                legacy = domain_status(percent)
+                status_value = legacy['value']
+                status_label = legacy['label']
+                requires_attention = legacy['value'] != 'on_track'
             results.append({
                 'key': key,
                 'label': DOMAIN_LABELS.get(key, key.replace('_', ' ').title()),
                 'raw_score': raw_score,
                 'total': total,
                 'percent': percent,
-                'status': status['value'],
-                'status_label': status['label'],
-                'requires_attention': status['value'] != 'on_track',
+                'scaled_score': int(scaled_score) if scaled_score not in ('', None) else None,
+                'status': status_value,
+                'status_label': status_label,
+                'requires_attention': requires_attention,
             })
         return results
 

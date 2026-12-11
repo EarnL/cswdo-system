@@ -55,7 +55,7 @@ class SpecialNeedsAssessmentViewSet(viewsets.ModelViewSet):
     def _ensure_cdw_can_encode(self, cdc):
         user = self.request.user
         if user.role != 'cdw':
-            return Response({'error': 'Only CDW users can encode Special Needs Assessments.'}, status=status.HTTP_403_FORBIDDEN)
+            return Response({'error': 'Only CDW users can encode ECCD Child Development Checklists.'}, status=status.HTTP_403_FORBIDDEN)
         if cdc.assigned_cdw_id != user.id:
             return Response({'error': 'You can only assess children from your assigned CDC.'}, status=status.HTTP_403_FORBIDDEN)
         if not GrantToOperateService.has_valid_grant(cdc):
@@ -96,7 +96,7 @@ class SpecialNeedsAssessmentViewSet(viewsets.ModelViewSet):
             return permission_error
         if instance.status == 'submitted':
             return Response(
-                {'error': 'Submitted Special Needs Assessments cannot be deleted.'},
+                {'error': 'Submitted ECCD Child Development Checklists cannot be deleted.'},
                 status=status.HTTP_400_BAD_REQUEST,
             )
         return super().destroy(request, *args, **kwargs)
@@ -189,17 +189,22 @@ class SpecialNeedsAssessmentViewSet(viewsets.ModelViewSet):
         counts = payload['counts']
         remarks = str(request.data.get('remarks') or '').strip()
         payload['remarks'] = remarks
+        sig_delay = counts.get('significant_delay', 0) + counts.get('for_referral', 0)
+        slight_delay = counts.get('slight_delay', 0) + counts.get('needs_monitoring', 0)
+        avg = counts.get('no_concern', 0)
+        adv = counts.get('slightly_advanced', 0) + counts.get('highly_advanced', 0)
         summary = (
-            f'{len(assessments)} child assessment(s) submitted. '
-            f'{counts["no_concern"]} average development, {counts["needs_monitoring"]} for re-test after 3 to 6 months, '
-            f'{counts["for_referral"]} suggests advanced development. '
+            f'{len(assessments)} ECCD child checklist(s) submitted. '
+            f'{avg} average overall development, {slight_delay} slight delay (re-test after 6 mos), '
+            f'{sig_delay} significant delay (re-test after 3 mos / referral), '
+            f'{adv} advanced development. '
             f'{remarks}'
         ).strip()
         report_values = dict(
             cdc=assigned_cdc,
             submitted_by=user,
             report_type='special_needs',
-            title=f'Special Needs Assessment Summary - Q{quarter} {year}',
+            title=f'ECCD Child Development Checklist Summary - Q{quarter} {year}',
             summary=summary,
             payload=payload,
             quarter=quarter,
@@ -232,10 +237,11 @@ class SpecialNeedsAssessmentViewSet(viewsets.ModelViewSet):
         data = serializer.data
         domain_scores = assessment.domain_scores or {}
         scaled_scores = domain_scores.get('scaled_scores') or {}
+        age_info = domain_scores.get('age_info') or {}
         rows = []
         for domain, items in (assessment.checklist or {}).items():
             rows.append(f'<h2>{escape(str(domain).replace("_", " ").title())}</h2>')
-            rows.append('<table><tr><th>Item</th><th>Present</th><th>Comments</th></tr>')
+            rows.append('<table><tr><th>Item</th><th>Present / Unable</th><th>Comments</th></tr>')
             for item in items:
                 rows.append(
                     '<tr>'
@@ -246,22 +252,42 @@ class SpecialNeedsAssessmentViewSet(viewsets.ModelViewSet):
                 )
             rows.append('</table>')
         score_rows = ''.join(
-            f'<tr><td>{escape(str(domain).replace("_", " ").title())}</td><td>{escape(str(values.get("raw_score", "")))}</td><td>{escape(str(scaled_scores.get(domain, "")))}</td></tr>'
+            f'<tr><td>{escape(str(domain).replace("_", " ").title())}</td>'
+            f'<td>{escape(str(values.get("raw_score", "")))} / {escape(str(values.get("total", "")))}</td>'
+            f'<td>{escape(str(values.get("scaled_score") if values.get("scaled_score") is not None else scaled_scores.get(domain, "")))}</td>'
+            f'<td>{escape(str(values.get("scaled_label", "")))}</td></tr>'
             for domain, values in domain_scores.items()
-            if isinstance(values, dict) and domain != 'scaled_scores'
+            if isinstance(values, dict) and domain not in ('scaled_scores', 'age_info')
         )
-        return f"""<!doctype html><html><head><meta charset="utf-8"><title>Special Needs Assessment</title>{self._print_styles()}</head>
-<body><main><h1>Early Childhood Care and Development (ECCD) Checklist, Child's Record 2</h1>
+        age_line = ''
+        if age_info:
+            age_line = (
+                f'<p><strong>Chronological Age:</strong> {escape(str(age_info.get("label", "")))} '
+                f'| <strong>ECCD Norm Bracket:</strong> {escape(str(age_info.get("bracket_label", "")))}</p>'
+            )
+        return f"""<!doctype html><html><head><meta charset="utf-8"><title>ECCD Child Development Checklist</title>{self._print_styles()}</head>
+<body><main><h1>Revised Philippine ECCD Checklist — Child's Record 2 (Ages 3.1 to 5.11)</h1>
 <p><strong>Child:</strong> {escape(data['child_name'])} | <strong>CDC:</strong> {escape(data['cdc_name'])} | <strong>Result:</strong> {escape(data['result_label'])}</p>
 <p><strong>Assessment Date:</strong> {escape(str(data['assessment_date']))} | <strong>Examiner:</strong> {escape(data.get('examiner_name') or data.get('assessed_by_name') or '')}</p>
+{age_line}
 {''.join(rows)}
 <h2>Raw Scores, Scaled Scores, Standard Score, and Interpretation</h2>
-<table><tr><th>Domain</th><th>Raw Score</th><th>Scaled Score</th></tr>{score_rows}<tr><th>Standard Score</th><td colspan="2">{escape(str(domain_scores.get('standard_score', '')))}</td></tr><tr><th>Interpretation</th><td colspan="2">{escape(data['result_label'])}</td></tr></table>
+<table><tr><th>Domain</th><th>Raw Score</th><th>Scaled Score (1–19)</th><th>Domain Interpretation</th></tr>{score_rows}
+<tr><th>Sum of Scaled Scores</th><td colspan="3">{escape(str(domain_scores.get('sum_of_scaled_scores', '')))}</td></tr>
+<tr><th>Standard Score</th><td colspan="3">{escape(str(domain_scores.get('standard_score', '')))}</td></tr>
+<tr><th>Official Interpretation</th><td colspan="3">{escape(data['result_label'])}</td></tr>
+<tr><th>Recommended Action</th><td colspan="3">{escape(str(domain_scores.get('recommended_action', '')))}</td></tr></table>
 <h2>Examiner Notes</h2><p>{escape(assessment.remarks or '')}</p></main></body></html>"""
 
     def _render_summary_html(self, report, cdc, assessments, counts, remarks):
+        sig_delay = counts.get('significant_delay', 0) + counts.get('for_referral', 0)
+        slight_delay = counts.get('slight_delay', 0) + counts.get('needs_monitoring', 0)
+        avg = counts.get('no_concern', 0)
+        adv = counts.get('slightly_advanced', 0) + counts.get('highly_advanced', 0)
         rows = ''.join(
-            f'<tr><td>{escape(item.child.name)}</td><td>{item.child.age}</td><td>{escape(item.assessment_date.isoformat())}</td><td>{escape(item.get_result_display())}</td><td>{escape(item.remarks or "")}</td></tr>'
+            f'<tr><td>{escape(item.child.name)}</td><td>{item.child.age}</td><td>{escape(item.assessment_date.isoformat())}</td>'
+            f'<td>{escape(str((item.domain_scores or {}).get("standard_score", "")))}</td>'
+            f'<td>{escape(item.get_result_display())}</td><td>{escape(item.remarks or "")}</td></tr>'
             for item in assessments
         )
         excluded = ''.join(
@@ -271,9 +297,9 @@ class SpecialNeedsAssessmentViewSet(viewsets.ModelViewSet):
         )
         return f"""<!doctype html><html><head><meta charset="utf-8"><title>{escape(report.title)}</title>{self._print_styles()}</head>
 <body><main><h1>{escape(report.title)}</h1><p><strong>CDC:</strong> {escape(cdc.name)} | <strong>Barangay:</strong> {escape(cdc.barangay.name)}</p>
-<section><h2>Summary</h2><p>Total assessed: {len(assessments)}</p><p>Average development: {counts['no_concern']} | Re-test after 3 to 6 months: {counts['needs_monitoring']} | Suggests advanced development: {counts['for_referral']}</p><p>{escape(remarks)}</p></section>
+<section><h2>Summary</h2><p>Total assessed: {len(assessments)}</p><p>Average overall development: {avg} | Slight delay (70–79): {slight_delay} | Significant delay (≤69): {sig_delay} | Advanced (≥120): {adv}</p><p>{escape(remarks)}</p></section>
 <p>{escape(report.payload.get('selection_rule', ''))}</p>
-<table><tr><th>Child</th><th>Age</th><th>Date</th><th>Result</th><th>Remarks</th></tr>{rows}</table>
+<table><tr><th>Child</th><th>Age</th><th>Date</th><th>Standard Score</th><th>Result</th><th>Remarks</th></tr>{rows}</table>
 <h2>Excluded assessments</h2><table><tr><th>Child</th><th>Assessment</th><th>Reason</th><th>Answered</th></tr>{excluded}</table></main></body></html>"""
 
     def _print_styles(self):
