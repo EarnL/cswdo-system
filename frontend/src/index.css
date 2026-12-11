@@ -835,25 +835,11 @@ textarea:focus-visible {
 .predictive-chart-panel {
   position: relative;
   overflow: hidden;
-  border: 1px solid rgba(148, 163, 184, 0.2);
-  border-radius: 1.1rem;
-  background:
-    linear-gradient(135deg, rgba(15, 23, 42, 0.98), rgba(30, 41, 59, 0.96)),
-    #0f172a;
-  padding: 1rem;
-  box-shadow: 0 26px 80px -48px rgba(15, 23, 42, 0.9);
-}
-
-.predictive-chart-panel::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  background:
-    linear-gradient(90deg, rgba(255, 255, 255, 0.035) 1px, transparent 1px),
-    linear-gradient(rgba(255, 255, 255, 0.035) 1px, transparent 1px);
-  background-size: 34px 34px;
-  opacity: 0.55;
+  border: 1px solid #e2e8f0;
+  border-radius: 1rem;
+  background: #ffffff;
+  padding: 1.25rem;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.06);
 }
 
 .predictive-chart-panel > * {
@@ -862,15 +848,8 @@ textarea:focus-visible {
 }
 
 .predictive-chart-icon {
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  background: rgba(255, 255, 255, 0.08);
-  color: #e0f2fe;
+  border-radius: 0.75rem;
 }
-
-.predictive-chart-panel-emerald { box-shadow: 0 28px 82px -52px rgba(16, 185, 129, 0.85); }
-.predictive-chart-panel-rose { box-shadow: 0 28px 82px -52px rgba(244, 63, 94, 0.85); }
-.predictive-chart-panel-amber { box-shadow: 0 28px 82px -52px rgba(245, 158, 11, 0.8); }
-.predictive-chart-panel-sky { box-shadow: 0 28px 82px -52px rgba(59, 130, 246, 0.85); }
 
 .programs-page .programs-hero,
 .program-record-panel {

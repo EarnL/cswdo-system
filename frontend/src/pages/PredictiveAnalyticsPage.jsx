@@ -18,43 +18,47 @@ const basisLabel = value => ({ trend: 'Historical trend', 'constant scenario': '
 const currentUse = value => value == null ? 'Not recorded' : `${Math.min(100, Math.max(0, Number(value))).toFixed(1)}%`;
 const formatPercent = (value) => value == null ? 'Not recorded' : `${Number(value).toFixed(1)}%`;
 
+// Strict 1-color-per-meaning palette across ALL Predictive Analytics charts:
+// Blue = Enrollment | Emerald = Existing Capacity | Rose = Capacity Shortage
+// Amber = Unenrolled Coverage Gap | Indigo = 30-Slot Population Demand Units
 const chartColors = {
-  historical: {
+  enrollment: {
     border: 'rgb(37, 99, 235)',
     fill: 'rgba(37, 99, 235, 0.14)',
-    fillStrong: 'rgba(37, 99, 235, 0.72)',
-    point: 'rgb(96, 165, 250)',
-  },
-  current: {
-    border: 'rgb(14, 165, 233)',
-    fill: 'rgba(14, 165, 233, 0.14)',
-    fillStrong: 'rgba(14, 165, 233, 0.72)',
-    point: 'rgb(125, 211, 252)',
-  },
-  predicted: {
-    border: 'rgb(124, 58, 237)',
-    fill: 'rgba(124, 58, 237, 0.14)',
-    fillStrong: 'rgba(124, 58, 237, 0.72)',
-    point: 'rgb(167, 139, 250)',
+    fillStrong: 'rgba(37, 99, 235, 0.88)',
+    point: 'rgb(37, 99, 235)',
   },
   capacity: {
-    border: 'rgb(22, 163, 74)',
-    fill: 'rgba(22, 163, 74, 0.14)',
-    fillStrong: 'rgba(22, 163, 74, 0.72)',
-    point: 'rgb(74, 222, 128)',
-  },
-  gap: {
-    border: 'rgb(220, 38, 38)',
-    fill: 'rgba(220, 38, 38, 0.14)',
-    fillStrong: 'rgba(220, 38, 38, 0.76)',
-    point: 'rgb(248, 113, 113)',
+    border: 'rgb(5, 150, 105)',
+    fill: 'rgba(5, 150, 105, 0.10)',
+    fillStrong: 'rgba(5, 150, 105, 0.85)',
+    point: 'rgb(5, 150, 105)',
   },
   shortage: {
-    border: 'rgb(217, 119, 6)',
-    fill: 'rgba(217, 119, 6, 0.14)',
-    fillStrong: 'rgba(217, 119, 6, 0.74)',
-    point: 'rgb(251, 191, 36)',
+    border: 'rgb(220, 38, 38)',
+    fill: 'rgba(220, 38, 38, 0.14)',
+    fillStrong: 'rgba(220, 38, 38, 0.88)',
+    point: 'rgb(220, 38, 38)',
   },
+  coverageGap: {
+    border: 'rgb(217, 119, 6)',
+    fill: 'rgba(217, 119, 6, 0.16)',
+    fillStrong: 'rgba(245, 158, 11, 0.85)',
+    point: 'rgb(217, 119, 6)',
+  },
+  demandUnits: {
+    border: 'rgb(79, 70, 229)',
+    fill: 'rgba(79, 70, 229, 0.14)',
+    fillStrong: 'rgba(79, 70, 229, 0.86)',
+    point: 'rgb(79, 70, 229)',
+  },
+};
+
+const panelIconTone = {
+  blue: 'bg-blue-50 text-blue-700 border-blue-200',
+  rose: 'bg-rose-50 text-rose-700 border-rose-200',
+  amber: 'bg-amber-50 text-amber-700 border-amber-200',
+  indigo: 'bg-indigo-50 text-indigo-700 border-indigo-200',
 };
 
 
@@ -76,16 +80,24 @@ const MetricTile = ({ label, value, icon, tone = 'sky', insight, onOpen }) => (
   </AnalyticsInsight>
 );
 
-const ChartPanel = ({ title, kicker, icon, children, tone = 'cyan' }) => (
-  <div className={`predictive-chart-panel predictive-chart-panel-${tone}`}>
-    <div className="mb-4 flex items-center justify-between gap-3">
+const ChartPanel = ({ title, kicker, subtitle, badge, icon, children, tone = 'blue' }) => (
+  <div className="predictive-chart-panel">
+    <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
       <div>
-        <p className="text-xs font-black uppercase tracking-wide text-slate-400">{kicker}</p>
-        <h2 className="mt-1 text-lg font-black text-white">{title}</h2>
+        <p className="text-xs font-black uppercase tracking-wide text-[#0f4b94]">{kicker}</p>
+        <h2 className="mt-1 text-lg font-black text-slate-950">{title}</h2>
+        {subtitle ? <p className="mt-1 text-xs font-medium text-slate-500">{subtitle}</p> : null}
       </div>
-      <span className="predictive-chart-icon">
-        <AppIcon name={icon} className="h-5 w-5" />
-      </span>
+      <div className="flex items-center gap-2">
+        {badge ? (
+          <span className="rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-bold text-slate-600">
+            {badge}
+          </span>
+        ) : null}
+        <span className={`predictive-chart-icon border ${panelIconTone[tone] || panelIconTone.blue}`}>
+          <AppIcon name={icon} className="h-5 w-5" />
+        </span>
+      </div>
     </div>
     {children}
   </div>
@@ -157,59 +169,89 @@ function PredictiveAnalyticsPage() {
     ? `${series.labels[0]} to ${series.labels[series.labels.length - 1]}`
     : `${forecast?.forecast_horizon_years || 4} forecast years`;
   const labels = series.labels || [];
+  const axisLabels = labels.map((yearLabel, index) => (index === 0 ? `${yearLabel} (Current)` : `${yearLabel} (Proj.)`));
   const enrollmentValues = (series.enrollment || []).map(value => value == null ? null : Math.round(value));
   const capacityGapValues = (series.capacity_gap || []).map(value => value == null ? null : Math.round(value));
   const unenrolledValues = (series.predicted_unenrolled || []).map(value => value == null ? null : Math.round(value));
   const requiredCdcValues = (series.required_cdcs || []).map(value => value == null ? null : Math.round(value));
+  const totalCapacityValues = (series.total_capacity || []).map(value => value == null ? null : Math.round(value));
+  const existingUnitsValues = (series.existing_capacity_units || []).map(value => value == null ? null : Number(value));
+  const hasCapacitySeries = totalCapacityValues.some((v) => v != null);
+  const hasExistingUnitsSeries = existingUnitsValues.some((v) => v != null);
+  const scenarioBadge = summary.trend_supported_cdcs
+    ? `Trend-Supported (${summary.trend_supported_cdcs}/${allForecasts.length} CDCs)`
+    : `Constant Baseline (0/${allForecasts.length} CDCs w/ ≥1-yr history)`;
+
+  // Tab 1: Multi-Line Forecast (Projected Enrollment vs. Total Effective Capacity — same scale)
   const enrollmentDatasets = [
     {
-      label: 'Current Enrollment',
-      data: labels.map((_, index) => (index === 0 ? Number(enrollmentValues[index] || 0) : null)),
-      colors: chartColors.current,
-      fill: false,
-    },
-    {
-      label: 'Predicted Enrollment',
+      label: 'Projected Enrollment',
       data: enrollmentValues,
-      colors: chartColors.predicted,
+      colors: chartColors.enrollment,
       fill: true,
+      borderDash: [6, 4],
+      highlightBaseline: true,
     },
+    ...(hasCapacitySeries
+      ? [{
+        label: 'Total Effective CDC Capacity (Baseline)',
+        data: totalCapacityValues,
+        colors: chartColors.capacity,
+        fill: false,
+        borderDash: [4, 4],
+        pointRadius: 0,
+        borderWidth: 2,
+      }]
+      : []),
   ];
+
+  // Tab 2: Dedicated Line Forecast for Over-Capacity Shortage (own Y-axis so small shortages stay visible)
   const capacityGapDatasets = [
     {
-      label: 'Projected enrollment within capacity',
-      data: enrollmentValues.map((value, index) => capacityGapValues[index] == null ? null : Math.max(Number(value) - Number(capacityGapValues[index]), 0)),
-      colors: chartColors.capacity,
-    },
-    {
-      label: 'Service Gap / Shortage',
+      label: 'Projected Capacity Shortage (Extra Slots Needed)',
       data: capacityGapValues,
-      colors: chartColors.gap,
+      colors: chartColors.shortage,
+      fill: true,
+      borderDash: [6, 4],
+      highlightBaseline: true,
     },
   ];
+
+  // Tab 3A: Stacked Composition Bar (Projected Enrollment + Unenrolled Coverage Gap = Total Eligible Children)
   const unenrolledDatasets = [
     {
       label: 'Projected Enrollment',
       data: enrollmentValues,
-      colors: chartColors.current,
+      colors: chartColors.enrollment,
     },
     {
-      label: 'Predicted Coverage Gap',
+      label: 'Unenrolled Coverage Gap',
       data: unenrolledValues,
-      colors: chartColors.shortage,
+      colors: chartColors.coverageGap,
     },
   ];
+
+  // Tab 3B: Multi-Line Forecast (Projected 30-Slot Units Needed vs. Existing 30-Slot Capacity Units)
   const demandDatasets = [
     {
-      label: 'Current 30-slot equivalents',
-      data: labels.map((_, index) => index === 0 ? requiredCdcValues[0] : null),
-      colors: chartColors.current,
-    },
-    {
-      label: 'Projected 30-slot equivalents',
+      label: 'Projected 30-Slot Units Needed',
       data: requiredCdcValues,
-      colors: chartColors.predicted,
+      colors: chartColors.demandUnits,
+      fill: true,
+      borderDash: [6, 4],
+      highlightBaseline: true,
     },
+    ...(hasExistingUnitsSeries
+      ? [{
+        label: 'Existing 30-Slot Capacity Units (Baseline)',
+        data: existingUnitsValues,
+        colors: chartColors.capacity,
+        fill: false,
+        borderDash: [4, 4],
+        pointRadius: 0,
+        borderWidth: 2,
+      }]
+      : []),
   ];
   const sharedFactors = [
     'Comparable approved report periods for ages 3-4',
@@ -314,37 +356,54 @@ function PredictiveAnalyticsPage() {
             </div>
             <div id="forecast-chart-panel" role="tabpanel" aria-labelledby={`forecast-tab-${chartTab}`} className="grid gap-4 xl:grid-cols-2">
             {chartTab === 'enrollment' && <div className="xl:col-span-2">
-            <ChartPanel title="Projected Enrollment" kicker="Demand curve" icon="children" tone="emerald">
+            <ChartPanel
+              title="Projected Enrollment vs. Total CDC Capacity"
+              kicker="Multi-year enrollment trend"
+              subtitle="Compares projected child enrollment against current total effective CDC slot capacity across all forecast years."
+              badge={scenarioBadge}
+              icon="children"
+              tone="blue"
+            >
               <PredictionChart
                 premium
-                labels={labels}
+                chartType="line"
+                yAxisLabel="Children / Slots"
+                labels={axisLabels}
                 values={enrollmentValues}
                 datasets={enrollmentDatasets}
-                label="Predicted Enrollment"
+                label="Projected Enrollment"
                 insight={{
-                  title: 'Projected Enrollment',
-                  meaning: 'Projected enrollment estimates how many children are expected to be served by CDCs in each forecast year.',
+                  title: 'Projected Enrollment vs. Total Capacity',
+                  meaning: 'Compares expected CDC enrollment against fixed total effective capacity across the forecast horizon.',
                   methodology: 'Annual linear change from the same approved report type and seasonal period. Current enrollment is the starting point; sparse histories use a constant scenario.',
                   period: forecastPeriod,
                   factors: sharedFactors,
-                  actions: ['Compare projected enrollment against effective capacity.', 'Prepare added sessions or slots for CDCs with rising gaps.', 'Review high-risk CDCs before enrollment pressure reaches the next year.'],
+                  actions: ['Compare projected enrollment against total effective capacity.', 'Prepare added sessions or slots for CDCs with rising gaps.', 'Review high-risk CDCs before enrollment pressure reaches the next year.'],
                 }}
               />
             </ChartPanel>
             </div>}
             {chartTab === 'capacity' && <div className="xl:col-span-2">
-            <ChartPanel title="Capacity Gap Forecast" kicker="Pressure curve" icon="gap" tone="rose">
+            <ChartPanel
+              title="Projected Capacity Shortage (Extra Slots Needed)"
+              kicker="Over-capacity pressure trend"
+              subtitle="Total projected children exceeding recorded capacity at overloaded centers (plotted on its own axis so early shortages stay visible)."
+              badge={scenarioBadge}
+              icon="gap"
+              tone="rose"
+            >
               <PredictionChart
                 premium
-                chartType="bar"
-                labels={labels}
+                chartType="line"
+                yAxisLabel="Extra Slots Needed"
+                labels={axisLabels}
                 values={capacityGapValues}
                 datasets={capacityGapDatasets}
-                label="Service Gap"
+                label="Projected Capacity Shortage"
                 insight={{
-                  title: 'Capacity Gap Forecast',
-                  meaning: 'Capacity gap shows the projected number of children that may exceed current effective CDC capacity.',
-                  methodology: 'Projected enrollment is compared with encoded effective capacity for each forecast year.',
+                  title: 'Projected Capacity Shortage',
+                  meaning: 'Shows the projected number of children exceeding current effective capacity across individual CDCs.',
+                  methodology: 'For each CDC, projected enrollment minus recorded effective capacity (floored at zero), summed citywide by year.',
                   period: forecastPeriod,
                   factors: ['Projected enrollment growth', 'Current effective capacity', 'Additional sessions needed', 'CDC risk classifications'],
                   actions: ['Prioritize CDCs with persistent gaps.', 'Review whether added sessions can absorb demand.', 'Use staffing projections to estimate caregiver support needs.'],
@@ -353,17 +412,25 @@ function PredictiveAnalyticsPage() {
             </ChartPanel>
             </div>}
             {chartTab === 'demand' && <>
-            <ChartPanel title="Coverage Gap Forecast" kicker="Enrollment gap" icon="children" tone="amber">
+            <ChartPanel
+              title="Coverage Composition Forecast (Ages 3–4)"
+              kicker="Part-of-a-whole coverage"
+              subtitle="Stacked bar showing Projected Enrollment + Unenrolled Coverage Gap = Total Eligible Children (Ages 3–4)."
+              icon="children"
+              tone="amber"
+            >
               <PredictionChart
                 premium
                 chartType="bar"
-                labels={labels}
+                stacked
+                yAxisLabel="Eligible Children (3–4)"
+                labels={axisLabels}
                 values={unenrolledValues}
                 datasets={unenrolledDatasets}
-                label="Predicted Coverage Gap"
+                label="Unenrolled Coverage Gap"
                 insight={{
-                  title: 'Coverage Gap Forecast',
-                  meaning: 'This estimates children who may remain outside CDC enrollment if demand pressure is not addressed.',
+                  title: 'Coverage Composition Forecast',
+                  meaning: 'Breaks down projected ages 3–4 population into children served by CDCs versus the remaining coverage gap.',
                   methodology: 'Each barangay population projection minus the smallest of population, projected enrollment and recorded capacity. Barangays are counted once.',
                   period: forecastPeriod,
                   factors: ['Approved ages 3-4 population', 'Recorded capacity', 'Projected CDC enrollment'],
@@ -371,21 +438,28 @@ function PredictiveAnalyticsPage() {
                 }}
               />
             </ChartPanel>
-            <ChartPanel title="Demand in 30-slot Units" kicker="Center demand" icon="building" tone="sky">
+            <ChartPanel
+              title="30-Slot Planning Units Needed vs. Existing Capacity"
+              kicker="Center demand trend"
+              subtitle="Compares total 30-slot planning units needed for projected eligible population against existing 30-slot CDC capacity."
+              icon="building"
+              tone="indigo"
+            >
               <PredictionChart
                 premium
-                chartType="bar"
-                labels={labels}
+                chartType="line"
+                yAxisLabel="30-Slot Units"
+                labels={axisLabels}
                 values={requiredCdcValues}
                 datasets={demandDatasets}
-                label="Projected 30-slot equivalents"
+                label="Projected 30-Slot Units Needed"
                 insight={{
-                  title: 'Demand in 30-slot Units',
-                  meaning: 'Potential eligible-child population expressed in 30-slot planning units. These are not recommended new center counts.',
-                  methodology: 'Projected eligible population is divided by 30 and rounded up. Missing population coverage leaves totals unavailable.',
+                  title: '30-Slot Planning Units Needed vs. Existing Capacity',
+                  meaning: 'Potential eligible-child population expressed in 30-slot planning units compared against current 30-slot capacity.',
+                  methodology: 'Projected eligible population divided by 30 (rounded up) compared with total recorded CDC capacity divided by 30.',
                   period: forecastPeriod,
-                  factors: ['Projected eligible population', '30 slots per planning unit', 'Approved population coverage'],
-                  actions: ['Use this as an early capacity planning signal.', 'Compare required CDC demand with existing center coverage.', 'Review whether demand can be met through added sessions before considering new centers.'],
+                  factors: ['Projected eligible population', '30 slots per planning unit', 'Existing effective CDC capacity'],
+                  actions: ['Use this as an early capacity planning signal.', 'Compare required 30-slot units with existing capacity units.', 'Review whether demand can be met through added sessions before considering new centers.'],
                 }}
               />
             </ChartPanel>

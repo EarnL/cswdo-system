@@ -199,11 +199,17 @@ class PredictionService:
             series['eligible_children'].append(population)
             series['required_cdcs'].append(ceil(population / 30) if population is not None else None)
         total_capacity = complete_sum(c['effective_capacity'] for c in cdcs)
+        series['total_capacity'] = [total_capacity] * 5 if total_capacity is not None else [None] * 5
+        series['existing_capacity_units'] = (
+            [round(total_capacity / PredictionService.CHILDREN_PER_SESSION, 1)] * 5
+            if total_capacity is not None else [None] * 5
+        )
         current_total, final_total = series['enrollment'][0], series['enrollment'][-1]
         validation_rows = [c['validation'] for c in cdcs]
         tested = sum(v['held_out_periods'] for v in validation_rows)
         summary = {'total_cdcs_forecasted': len(cdcs), 'high_risk_cdcs': sum(c['risk_level'] == 'high' for c in cdcs),
                    'medium_risk_cdcs': sum(c['risk_level'] == 'medium' for c in cdcs),
+                   'total_effective_capacity': total_capacity,
                    'projected_capacity_gap_total': series['capacity_gap'][-1],
                    'recommended_new_slots': complete_sum(c['additional_slots_needed'] for c in cdcs),
                    'recommended_additional_sessions': complete_sum(c['additional_sessions_needed'] for c in cdcs),

@@ -66,3 +66,38 @@ test('opens CDC results at viewport level and caps current use without hiding ov
   fireEvent.keyDown(document, { key: 'Escape' });
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
 });
+
+test('renders consistent multi-year chart series without duplicate 2026-only bars', async () => {
+  api.get.mockResolvedValue({ data: {
+    summary: { trend_supported_cdcs: 2, total_effective_capacity: 120 },
+    chart_series: {
+      labels: ['2026', '2027', '2028', '2029', '2030'],
+      enrollment: [80, 90, 100, 110, 120],
+      total_capacity: [120, 120, 120, 120, 120],
+      capacity_gap: [0, 5, 12, 20, 30],
+      predicted_unenrolled: [40, 35, 30, 25, 20],
+      required_cdcs: [4, 5, 5, 5, 6],
+      existing_capacity_units: [4, 4, 4, 4, 4],
+    },
+    cdc_forecasts: [],
+    barangay_forecasts: [],
+  } });
+  render(<PredictiveAnalyticsPage />);
+  await screen.findByText('Projected Enrollment vs. Total CDC Capacity');
+  const enrollmentDatasets = JSON.parse(screen.getByTestId('forecast-chart').textContent);
+  expect(enrollmentDatasets.map((d) => d.label)).toEqual([
+    'Projected Enrollment',
+    'Total Effective CDC Capacity (Baseline)',
+  ]);
+  expect(enrollmentDatasets.every((d) => d.data.length === 5 && d.data.every((v) => v != null))).toBe(true);
+
+  fireEvent.click(screen.getByRole('tab', { name: 'Barangay Demand' }));
+  const demandCharts = screen.getAllByTestId('forecast-chart');
+  expect(demandCharts).toHaveLength(2);
+  const unitDatasets = JSON.parse(demandCharts[1].textContent);
+  expect(unitDatasets.map((d) => d.label)).toEqual([
+    'Projected 30-Slot Units Needed',
+    'Existing 30-Slot Capacity Units (Baseline)',
+  ]);
+  expect(unitDatasets.every((d) => d.data.length === 5 && d.data.every((v) => v != null))).toBe(true);
+});

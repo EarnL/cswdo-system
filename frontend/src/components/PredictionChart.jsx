@@ -26,28 +26,10 @@ ChartJS.register(
 );
 
 const DEFAULT_COLORS = {
-  border: 'rgb(14, 116, 144)',
-  fill: 'rgba(14, 116, 144, 0.12)',
-};
-
-const normalizeDataset = (dataset, chartType, premium) => {
-  const colors = dataset.colors || DEFAULT_COLORS;
-  return {
-    label: dataset.label || 'Forecast',
-    data: dataset.data || [],
-    borderColor: colors.border,
-    backgroundColor: chartType === 'bar' ? colors.fillStrong || colors.fill : (context) => createGradient(context, colors),
-    borderRadius: chartType === 'bar' ? 10 : 0,
-    borderSkipped: false,
-    fill: dataset.fill ?? chartType !== 'bar',
-    tension: 0.42,
-    borderWidth: premium ? 3 : 2,
-    pointRadius: premium ? 3 : 3,
-    pointHoverRadius: 6,
-    pointBackgroundColor: colors.point || colors.border,
-    pointBorderColor: premium ? '#ffffff' : colors.border,
-    pointBorderWidth: 2,
-  };
+  border: 'rgb(37, 99, 235)',
+  fill: 'rgba(37, 99, 235, 0.12)',
+  fillStrong: 'rgba(37, 99, 235, 0.85)',
+  point: 'rgb(37, 99, 235)',
 };
 
 const createGradient = (context, colors) => {
@@ -59,10 +41,47 @@ const createGradient = (context, colors) => {
   }
 
   const gradient = ctx.createLinearGradient(0, chartArea.top, 0, chartArea.bottom);
-  gradient.addColorStop(0, colors.fillStrong || colors.fill);
-  gradient.addColorStop(0.48, colors.fill);
-  gradient.addColorStop(1, 'rgba(15, 23, 42, 0)');
+  gradient.addColorStop(0, colors.fill || 'rgba(37, 99, 235, 0.14)');
+  gradient.addColorStop(1, 'rgba(255, 255, 255, 0)');
   return gradient;
+};
+
+const normalizeDataset = (dataset, chartType, stacked) => {
+  const colors = dataset.colors || DEFAULT_COLORS;
+  const isBar = chartType === 'bar';
+  const pointCount = Array.isArray(dataset.data) ? dataset.data.length : 0;
+
+  return {
+    label: dataset.label || 'Forecast',
+    data: dataset.data || [],
+    borderColor: colors.border,
+    backgroundColor: isBar
+      ? colors.fillStrong || colors.border
+      : dataset.fill
+        ? (context) => createGradient(context, colors)
+        : 'transparent',
+    borderRadius: isBar ? (stacked ? 4 : 8) : 0,
+    borderSkipped: isBar && stacked ? false : false,
+    maxBarThickness: isBar ? 54 : undefined,
+    fill: isBar ? false : Boolean(dataset.fill),
+    tension: dataset.tension ?? 0.25,
+    borderWidth: isBar ? 0 : (dataset.borderWidth ?? 2.5),
+    borderDash: !isBar && Array.isArray(dataset.borderDash) ? dataset.borderDash : undefined,
+    pointRadius: !isBar
+      ? (dataset.pointRadius ?? (dataset.highlightBaseline && pointCount
+        ? dataset.data.map((_, idx) => (idx === 0 ? 5.5 : 3.5))
+        : 3.5))
+      : 0,
+    pointHoverRadius: 6,
+    pointBackgroundColor: !isBar
+      ? (dataset.highlightBaseline && pointCount
+        ? dataset.data.map((_, idx) => (idx === 0 ? colors.border : '#ffffff'))
+        : (colors.point || colors.border))
+      : colors.border,
+    pointBorderColor: colors.border,
+    pointBorderWidth: 2,
+    spanGaps: true,
+  };
 };
 
 const PredictionChart = ({
@@ -74,11 +93,13 @@ const PredictionChart = ({
   valueSuffix = '',
   premium = false,
   chartType = 'line',
+  stacked = false,
+  yAxisLabel = '',
   insight,
 }) => {
   const [activeInsight, setActiveInsight] = useState(null);
   const resolvedDatasets = (datasets?.length ? datasets : [{ label, data: values, colors }])
-    .map((dataset) => normalizeDataset(dataset, chartType, premium));
+    .map((dataset) => normalizeDataset(dataset, chartType, stacked));
 
   const chartData = {
     labels,
@@ -88,6 +109,10 @@ const PredictionChart = ({
   const options = {
     responsive: true,
     maintainAspectRatio: false,
+    interaction: {
+      mode: 'index',
+      intersect: false,
+    },
     onClick: (_event, elements) => {
       if (!insight) return;
       const element = elements?.[0];
@@ -127,45 +152,61 @@ const PredictionChart = ({
     plugins: {
       legend: {
         display: true,
+        position: 'top',
+        align: 'start',
         labels: {
-          color: premium ? '#e2e8f0' : '#334155',
-          boxWidth: 12,
-          boxHeight: 12,
-          useBorderRadius: true,
-          borderRadius: 4,
-          font: { size: 11, weight: '700' },
+          color: '#334155',
+          boxWidth: 14,
+          boxHeight: 10,
+          usePointStyle: chartType !== 'bar',
+          padding: 16,
+          font: { size: 12, weight: '700' },
         },
       },
       tooltip: {
-        displayColors: false,
-        backgroundColor: premium ? 'rgba(15, 23, 42, 0.92)' : undefined,
+        displayColors: true,
+        backgroundColor: 'rgba(15, 23, 42, 0.94)',
         titleColor: '#f8fafc',
         bodyColor: '#e2e8f0',
         padding: 12,
         cornerRadius: 10,
         callbacks: {
-          label: (context) => `${context.dataset.label}: ${context.parsed.y}${valueSuffix}`,
+          label: (context) => {
+            const val = context.parsed.y;
+            if (val == null) return `${context.dataset.label}: Not recorded`;
+            return `${context.dataset.label}: ${Number(val).toLocaleString()}${valueSuffix}`;
+          },
         },
       },
     },
     scales: {
       x: {
+        stacked,
         ticks: {
-          color: premium ? 'rgba(226, 232, 240, 0.78)' : '#64748b',
-          font: { size: 11, weight: '600' },
+          color: '#475569',
+          font: { size: 11, weight: '700' },
         },
         grid: { display: false },
-        border: { display: false },
+        border: { color: '#e2e8f0' },
       },
       y: {
+        stacked,
         beginAtZero: true,
+        title: yAxisLabel
+          ? {
+            display: true,
+            text: yAxisLabel,
+            color: '#64748b',
+            font: { size: 11, weight: '700' },
+          }
+          : { display: false },
         ticks: {
-          color: premium ? 'rgba(226, 232, 240, 0.78)' : '#64748b',
+          color: '#475569',
           font: { size: 11, weight: '600' },
-          callback: (value) => `${value}${valueSuffix && valueSuffix !== ' PHP' ? valueSuffix : ''}`,
+          callback: (value) => `${Number(value).toLocaleString()}${valueSuffix && valueSuffix !== ' PHP' ? valueSuffix : ''}`,
         },
         grid: {
-          color: premium ? 'rgba(148, 163, 184, 0.13)' : 'rgba(148, 163, 184, 0.18)',
+          color: 'rgba(148, 163, 184, 0.2)',
         },
         border: { display: false },
       },
@@ -175,7 +216,7 @@ const PredictionChart = ({
 
   return (
     <>
-      <div className={premium ? 'h-64' : 'h-40'} title={insight ? 'Click the chart for an explanation.' : undefined}>
+      <div className={premium ? 'h-72' : 'h-48'} title={insight ? 'Click any point or bar for an explanation.' : undefined}>
         <ChartComponent data={chartData} options={options} />
       </div>
       <ChartInsightModal insight={activeInsight} onClose={() => setActiveInsight(null)} />
