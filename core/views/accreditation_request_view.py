@@ -84,7 +84,7 @@ def checklist_is_complete(answers, checklist):
     if not items:
         return False, 0, 0
 
-    answered = sum(1 for checklist_item in items if (answers or {}).get(checklist_item.get('id'), {}).get('compliance') in ('yes', 'no', 'na'))
+    answered = sum(1 for checklist_item in items if (answers or {}).get(checklist_item.get('id'), {}).get('compliance') in ('yes', 'no'))
     return answered == len(items), answered, len(items)
 
 
@@ -109,8 +109,8 @@ class AccreditationRequestViewSet(viewsets.ModelViewSet):
             raise ValidationError({'checklist_answers': 'Use a checklist answer object.'})
         ids = {row['id'] for section in checklist['sections'] for row in section['items']}
         for key, answer in answers.items():
-            if key not in ids or not isinstance(answer, dict) or answer.get('compliance', '') not in ('', 'yes', 'no', 'na'):
-                raise ValidationError({'checklist_answers': 'Use valid checklist items with yes, no, or na compliance answers.'})
+            if key not in ids or not isinstance(answer, dict) or answer.get('compliance', '') not in ('', 'yes', 'no'):
+                raise ValidationError({'checklist_answers': 'Use valid checklist items with yes (Complied) or no (Not Complied) compliance answers.'})
 
     def get_queryset(self):
         queryset = AccreditationRequest.objects.select_related(

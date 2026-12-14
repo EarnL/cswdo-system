@@ -81,7 +81,7 @@ function computeChecklistScores(answers, checklist, passingPercentage = 75) {
       const points = Number(item.points || 0);
       const compliance = answers?.[item.id]?.compliance || '';
 
-      if (['yes', 'na'].includes(compliance)) {
+      if (compliance === 'yes') {
         totalScore += points;
         sectionScore += points;
       }
@@ -1250,10 +1250,17 @@ function ChecklistForm({
       <div className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
         <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <p className="lgu-kicker">Accreditation Checklist</p>
+            <p className="lgu-kicker">Official ECCD Recognition Tool (210 Points)</p>
             <h3 className="mt-1 text-xl font-black text-slate-900">Accreditation Checklist</h3>
           </div>
-          <span className="text-xs font-bold text-slate-500">{template.sections.length} sections</span>
+          <span className="text-xs font-bold text-slate-500">{template.sections.length} areas · 210 indicators</span>
+        </div>
+
+        <div className="mt-3 rounded-xl border border-sky-200 bg-sky-50/70 p-3 text-xs leading-5 text-slate-700">
+          <p className="font-black text-[#0f4b94]">How to Rate (Official ECCD Council Guidelines, Page 15)</p>
+          <p className="mt-1">
+            Rate each indicator strictly <strong>Complied (1 pt)</strong> or <strong>Not Complied (0 pts)</strong> using Document Review (<strong>DR</strong>), Observation (<strong>O</strong>), or Interview (<strong>I</strong>). Under <strong>Remarks</strong>, note findings or what the CDC needs to comply. All 7 areas must reach ≥75% (CWR) to qualify for Level 1 (157–179 · 3 yrs), Level 2 (180–200 · 4 yrs), or Level 3 (201–210 · 5 yrs).
+          </p>
         </div>
 
         <div className="mt-4 space-y-2">
@@ -1276,30 +1283,42 @@ function ChecklistForm({
                       <table className="min-w-[760px] text-sm">
                         <thead className="bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-500">
                           <tr>
-                            <th className="px-3 py-2">Requirement</th>
-                            <th className="w-24 px-3 py-2">Score</th>
-                            <th className="w-40 px-3 py-2">Compliance</th>
+                            <th className="px-3 py-2">Indicator, Method &amp; Evidence to Gather</th>
+                            <th className="w-20 px-3 py-2">Pts</th>
+                            <th className="w-44 px-3 py-2">Rating (1 / 0)</th>
                             <th className="w-64 px-3 py-2">Remarks</th>
-                            <th className="w-24 px-3 py-2 text-center">Details</th>
+                            <th className="w-24 px-3 py-2 text-center">Guideline</th>
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-slate-100">
                           {section.items.map((item) => (
                             <React.Fragment key={item.id}>
                               <tr>
-                                <td className="px-3 py-3 font-semibold text-slate-800">{item.label}</td>
-                                <td className="px-3 py-3">{item.points} pt{item.points === 1 ? '' : 's'}</td>
+                                <td className="px-3 py-3">
+                                  <p className="font-semibold text-slate-800">
+                                    <span className="mr-1.5 text-xs font-black text-slate-400">{item.number}.</span>
+                                    {item.label}
+                                  </p>
+                                  <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs text-slate-500">
+                                    <span className="inline-flex rounded-md border border-sky-200 bg-sky-50 px-1.5 py-0.5 text-[10px] font-black uppercase text-[#0f4b94]">
+                                      {item.method || 'DR, O, I'}
+                                    </span>
+                                    <span className="leading-4">
+                                      <strong className="font-bold text-slate-600">Evidence:</strong> {item.evidence || 'As specified in ECCD Assessment Tool'}
+                                    </span>
+                                  </div>
+                                </td>
+                                <td className="px-3 py-3 font-bold text-slate-600">{item.points} pt</td>
                                 <td className="px-3 py-3">
                                   <select
                                     value={answers[item.id]?.compliance || ''}
                                     onChange={(event) => setItemAnswer(item.id, 'compliance', event.target.value)}
                                     disabled={disabled}
-                                    className="w-full rounded-lg border border-slate-300 bg-white px-2 py-2"
+                                    className="w-full rounded-lg border border-slate-300 bg-white px-2 py-2 font-semibold"
                                   >
                                     <option value="">Select</option>
-                                    <option value="yes">Complied</option>
-                                    <option value="no">Not Complied</option>
-                                    <option value="na">N/A</option>
+                                    <option value="yes">Complied (1 pt)</option>
+                                    <option value="no">Not Complied (0 pts)</option>
                                   </select>
                                 </td>
                                 <td className="px-3 py-3">
@@ -1308,7 +1327,7 @@ function ChecklistForm({
                                     onChange={(event) => setItemAnswer(item.id, 'remarks', event.target.value)}
                                     disabled={disabled}
                                     className="w-full rounded-lg border border-slate-300 px-2 py-2"
-                                    placeholder="Remarks"
+                                    placeholder="Findings / what CDC needs to comply"
                                   />
                                 </td>
                                 <td className="px-3 py-3 text-center">
@@ -1324,13 +1343,17 @@ function ChecklistForm({
                               {expandedDetails[item.id] ? (
                                 <tr>
                                   <td colSpan="5" className="bg-slate-50 px-3 py-3">
-                                    <div className="grid gap-3 text-xs leading-5 text-slate-600 md:grid-cols-2">
+                                    <div className="grid gap-3 text-xs leading-5 text-slate-600 md:grid-cols-3">
                                       <div>
-                                        <p className="font-black uppercase text-slate-500">Method</p>
-                                        <p className="mt-1">{item.method || 'Not specified'}</p>
+                                        <p className="font-black uppercase text-slate-500">ECCD Guideline</p>
+                                        <p className="mt-1">{item.guideline || 'Standard ECCD guideline'}</p>
                                       </div>
                                       <div>
-                                        <p className="font-black uppercase text-slate-500">Evidence</p>
+                                        <p className="font-black uppercase text-slate-500">Method</p>
+                                        <p className="mt-1">{item.method || 'DR, O, I'}</p>
+                                      </div>
+                                      <div>
+                                        <p className="font-black uppercase text-slate-500">Evidence to Gather</p>
                                         <p className="mt-1">{item.evidence || 'As specified in the assessment tool'}</p>
                                       </div>
                                     </div>
@@ -1383,7 +1406,7 @@ function ReadOnlyChecklist({ request, template }) {
   const section = sections.find(item => item.id === activeId) || sections[0];
   if (!template) return null;
   const answers = request.checklist_answers || {};
-  const labels = { yes: 'Complied', no: 'Not complied', na: 'Not applicable' };
+  const labels = { yes: 'Complied (1 pt)', no: 'Not Complied (0 pts)' };
   return (
     <section className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
       <div className="border-b border-slate-100 p-5">
@@ -1398,7 +1421,7 @@ function ReadOnlyChecklist({ request, template }) {
         <div className="mt-4 divide-y divide-slate-100">
           {section.items.map(item => <article key={item.id} className="py-4 first:pt-0">
             <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between"><p className="text-sm font-semibold text-slate-800">{item.label}</p><span className={`shrink-0 self-start rounded-full px-3 py-1 text-xs font-bold ${answers[item.id]?.compliance === 'yes' ? 'bg-emerald-50 text-emerald-800' : 'bg-slate-100 text-slate-600'}`}>{labels[answers[item.id]?.compliance] || answers[item.id]?.compliance || 'Not recorded'}</span></div>
-            <p className="mt-2 text-xs text-slate-500">{item.points} pt · {item.evidence || item.method || 'Evidence not recorded'}</p>
+            <p className="mt-2 text-xs text-slate-500">{item.points} pt · <span className="font-bold text-[#0f4b94]">{item.method || 'DR, O, I'}</span> · {item.evidence || 'Evidence not recorded'}</p>
             {answers[item.id]?.remarks && <p className="mt-3 rounded-lg bg-slate-50 p-3 text-sm text-slate-700"><span className="font-bold">Remarks: </span>{answers[item.id].remarks}</p>}
           </article>)}
         </div>

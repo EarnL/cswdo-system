@@ -20,7 +20,7 @@ def compute_checklist_scores(answers, checklist=None, passing_percentage=75):
         for item in section['items']:
             points = float(item.get('points') or 0)
             value = (answers.get(item['id']) or {}).get('compliance', '')
-            if value in ['yes', 'na']:
+            if value == 'yes':
                 total_score += points
                 section_score += points
         section_percentage = (section_score / section_max * 100) if section_max else 0
