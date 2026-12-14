@@ -399,11 +399,20 @@ export default function AccreditationRequirementsPage({ review = false }) {
                 ) : null}
 
                 {file ? (
-                  <p className="mt-2 text-xs font-bold text-emerald-700">Ready to upload: {file.name}</p>
+                  <div className="mt-2 space-y-2">
+                    <p className="text-xs font-bold text-emerald-700">Ready to upload: {file.name}</p>
+                    {file.type?.startsWith('image/') ? (
+                      <img
+                        src={URL.createObjectURL(file)}
+                        alt="Selected evidence preview"
+                        className="max-h-48 rounded-xl border border-slate-200 object-contain shadow-xs"
+                      />
+                    ) : null}
+                  </div>
                 ) : active.filename ? (
-                  <p className="mt-2 text-xs font-semibold text-slate-600">Current saved file: 📄 {active.filename}</p>
+                  <p className="mt-2 text-xs font-semibold text-slate-600">Current saved file: 📄 {active.filename} (click Preview Saved File to view photo/PDF)</p>
                 ) : (
-                  <p className="mt-2 text-xs font-semibold text-amber-700">Required: Upload supporting document to mark this section complete.</p>
+                  <p className="mt-2 text-xs font-semibold text-amber-700">Required: Upload supporting photo evidence (.JPG/.PNG) or official PDF document to mark this section complete.</p>
                 )}
               </div>
             </fieldset>

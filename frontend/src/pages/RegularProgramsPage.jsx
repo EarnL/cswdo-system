@@ -22,10 +22,10 @@ const scheduleLabels = {
 };
 
 const programTabs = [
-  { key: 'records', label: 'Program Records' },
-  { key: 'feeding', label: 'Feeding Program' },
-  { key: 'seminars', label: 'Parent Seminars' },
-  { key: 'health', label: 'Health Checkups' },
+  { key: 'records', label: 'Program Records', standard: 'CSWDO / ECCD Regular Program Monitoring Standards' },
+  { key: 'feeding', label: 'Feeding Program', standard: 'DSWD Supplemental Feeding Program (120-Day Cycle · RA 11037)' },
+  { key: 'seminars', label: 'Parent Seminars', standard: 'ECCD Council Parent Education Service (PES) Guidelines' },
+  { key: 'health', label: 'Health Checkups', standard: 'DOH / CHO Child Health, Nutritional Assessment & Deworming Protocol' },
 ];
 
 const statusBadgeClasses = {
@@ -767,8 +767,12 @@ function RegularProgramsPage() {
                 </span>
               )}
             </div>
-            {!activeTab && (
-              <p className="mt-1 text-sm text-slate-500">Feeding, parent seminars, and child health.</p>
+            {!activeTab ? (
+              <p className="mt-1 text-sm text-slate-500">Feeding, parent seminars, and child health aligned with DSWD, ECCD Council, and DOH/CHO standards.</p>
+            ) : (
+              <p className="mt-1 inline-flex items-center gap-1.5 rounded-lg border border-sky-200 bg-sky-50 px-2.5 py-1 text-xs font-bold text-[#0f4b94]">
+                Standard Basis: {programTabs.find(tab => tab.key === activeTab)?.standard}
+              </p>
             )}
           </div>
           {!activeTab && (
@@ -784,9 +788,9 @@ function RegularProgramsPage() {
         {!activeTab && (
           <div className="grid items-stretch gap-5 md:grid-cols-2 xl:grid-cols-3">
             {[
-              { key: 'feeding', type: 'feeding', title: 'Feeding Program', description: 'Meals & daily attendance', icon: 'children', count: feedingPrograms.length, label: 'programs', tone: 'bg-blue-50 text-[#0f4b94]', accent: 'bg-[#0f4b94]' },
-              { key: 'seminars', type: 'seminar', title: 'Parent Seminars', description: 'Sessions & parent outcomes', icon: 'users', count: parentSeminars.length, label: 'seminars', tone: 'bg-violet-50 text-violet-700', accent: 'bg-violet-500' },
-              { key: 'health', type: 'health', title: 'Health Checkups', description: 'Screenings & follow-ups', icon: 'health', count: childHealthRecords.length, label: 'checkups', tone: 'bg-teal-50 text-teal-700', accent: 'bg-teal-500' },
+              { key: 'feeding', type: 'feeding', title: 'Feeding Program', description: 'Meals & daily attendance · DSWD 120-Day SFP (RA 11037)', icon: 'children', count: feedingPrograms.length, label: 'programs', tone: 'bg-blue-50 text-[#0f4b94]', accent: 'bg-[#0f4b94]' },
+              { key: 'seminars', type: 'seminar', title: 'Parent Seminars', description: 'Sessions & outcomes · ECCD Parent Education Service (PES)', icon: 'users', count: parentSeminars.length, label: 'seminars', tone: 'bg-violet-50 text-violet-700', accent: 'bg-violet-500' },
+              { key: 'health', type: 'health', title: 'Health Checkups', description: 'Screenings & follow-ups · DOH / CHO Growth & Deworming', icon: 'health', count: childHealthRecords.length, label: 'checkups', tone: 'bg-teal-50 text-teal-700', accent: 'bg-teal-500' },
             ].map(program => {
               const recentItems = programRecords.filter(record => record.type === program.type).slice(0, 2);
               return (

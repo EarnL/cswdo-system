@@ -221,7 +221,10 @@ function PublicBarangayMap({ rows, selectedKey, selectedBarangayName, onSelect, 
               </span>
               <p className="text-xs">{cdc.address || 'Address not recorded'}</p>
               <p className="text-xs">Recorded capacity: <strong>{formatNumber(cdc.capacity)}</strong>{cdc.enrollment != null ? ` · Enrolled: ${formatNumber(cdc.enrollment)}` : ''}</p>
-              <p className="text-xs text-slate-500">{cdc.operating_days} {cdc.operating_hours}</p>
+              <p className="text-xs text-slate-600"><strong>Hours:</strong> {cdc.operating_days || 'Mon–Fri'} · {cdc.operating_hours || '8:00 AM – 12:00 PM'}</p>
+              {cdc.license_expiry_date ? (
+                <p className="text-xs font-semibold text-emerald-700">Recognition valid until: {cdc.license_expiry_date}</p>
+              ) : null}
               <button type="button" className="font-semibold text-blue-700" onClick={() => onSelect(row.key)}>View barangay summary →</button>
             </div>
           </Popup>
@@ -241,6 +244,7 @@ function LandingPage() {
   const [loadError, setLoadError] = useState(false);
   const [mapStyle, setMapStyle] = useState('street');
   const [showLabels, setShowLabels] = useState(true);
+  const [cdcSearch, setCdcSearch] = useState('');
 
   useEffect(() => {
     let active = true;
@@ -318,6 +322,15 @@ function LandingPage() {
   }, [rows]);
 
   const selectedBarangay = rows.find((row) => row.key === selectedKey) || rows.find((row) => row.hasCurrentBasis) || rows[0];
+  const cdcSearchMatches = useMemo(() => {
+    const q = cdcSearch.trim().toLowerCase();
+    if (!q) return [];
+    return rows.flatMap((row) =>
+      (row.locations || [])
+        .filter((cdc) => `${cdc.name} ${row.barangay} ${cdc.address || ''}`.toLowerCase().includes(q))
+        .map((cdc) => ({ ...cdc, barangayKey: row.key, barangayName: row.barangay })),
+    ).slice(0, 6);
+  }, [rows, cdcSearch]);
   const priorityRows = rows.filter((row) => row.hasCurrentBasis).slice(0, 6);
 
   return (
@@ -385,6 +398,35 @@ function LandingPage() {
                   {[...rows].sort((a, b) => a.barangay.localeCompare(b.barangay)).map(row => <option key={row.key} value={row.key}>{row.barangay}</option>)}
                 </select>
               </label>
+              <div className="relative min-w-[210px] flex-1 max-w-xs">
+                <input
+                  type="search"
+                  value={cdcSearch}
+                  onChange={(e) => setCdcSearch(e.target.value)}
+                  placeholder="Search Child Development Center..."
+                  aria-label="Search Child Development Center"
+                  className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-800 focus:border-[#0f4b94] focus:outline-none"
+                />
+                {cdcSearchMatches.length > 0 ? (
+                  <div className="absolute left-0 right-0 top-full z-[1200] mt-1 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-lg">
+                    {cdcSearchMatches.map((cdc) => (
+                      <button
+                        key={cdc.id}
+                        type="button"
+                        onClick={() => {
+                          setSelectedKey(cdc.barangayKey);
+                          setFocusRequest({ id: cdc.id, ts: Date.now() });
+                          setCdcSearch('');
+                        }}
+                        className="flex w-full items-center justify-between gap-2 border-b border-slate-100 px-3 py-2 text-left text-xs last:border-b-0 hover:bg-sky-50"
+                      >
+                        <span className="truncate font-bold text-slate-900">{cdc.name}</span>
+                        <span className="shrink-0 text-[11px] font-semibold text-slate-500">{cdc.barangayName}</span>
+                      </button>
+                    ))}
+                  </div>
+                ) : null}
+              </div>
               <div className="flex flex-wrap items-center gap-2">
                 <MapBasemapToggle mapStyle={mapStyle} onChange={setMapStyle} />
                 <button
@@ -463,6 +505,10 @@ function LandingPage() {
                               <span className={`inline-block rounded-full border px-2 py-0.5 text-[10px] font-bold ${rec.pillClass}`}>{rec.shortLabel}</span>
                             </div>
                             <p>{cdc.address || 'Address not recorded'}</p>
+                            <small className="block">Hours: {cdc.operating_days || 'Mon–Fri'} · {cdc.operating_hours || '8:00 AM – 12:00 PM'}</small>
+                            {cdc.license_expiry_date ? (
+                              <small className="block font-semibold text-emerald-700">Valid until: {cdc.license_expiry_date}</small>
+                            ) : null}
                             <small>Capacity: {formatNumber(enr)} / {formatNumber(cap)} slots ({fillPct}%) · Show on map</small>
                             {cap > 0 ? (
                               <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-slate-200">

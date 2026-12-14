@@ -812,6 +812,10 @@ const HeatmapMap = ({ expanded = false, exitHref = '', dashboard = false }) => {
                   </div>
                   {cdc.excess_children > 0 && <p className="text-xs font-semibold text-red-700">{cdc.excess_children} children above capacity</p>}
                   <p className="text-xs">{cdc.capacity_per_session} slots × {cdc.sessions_per_day} sessions | Teacher : child {formatRatio(cdc.children_per_teacher)}</p>
+                  <p className="text-xs text-slate-600"><strong>Hours:</strong> {cdc.operating_days || 'Mon–Fri'} · {cdc.operating_hours || '8:00 AM – 12:00 PM'}</p>
+                  {cdc.accreditation?.license_expiry_date ? (
+                    <p className="text-xs font-semibold text-emerald-700">Recognition valid until: {cdc.accreditation.license_expiry_date}</p>
+                  ) : null}
                   {!isPlanningMonitor && <Link className="block font-semibold text-sky-700" to={`${cdcBaseHref}/${cdc.id}`}>View center details →</Link>}
                 </div>
               </Popup>
@@ -874,10 +878,10 @@ const HeatmapMap = ({ expanded = false, exitHref = '', dashboard = false }) => {
           <p className="mt-2 text-xs leading-5 text-slate-500">{VIEW_MODES[viewMode].description}</p>
         </div>
         <div className="mt-3 flex flex-wrap items-end gap-3 rounded-xl border border-slate-200 bg-white p-3 shadow-sm">
-          <label className="min-w-[180px] flex-1 text-xs font-medium text-slate-600">Barangay search
+          <label className="min-w-[180px] flex-1 text-xs font-medium text-slate-600">Search Barangay or CDC
             <div className="relative mt-1">
               <svg aria-hidden="true" className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/></svg>
-              <input type="search" value={barangaySearch} onChange={event => setBarangaySearch(event.target.value)} placeholder="Search barangay name..." className="block w-full rounded-lg border border-slate-200 bg-slate-50 py-2.5 pl-9 pr-3 text-sm font-normal text-slate-900 outline-none focus:border-sky-500 focus:bg-white focus:ring-2 focus:ring-sky-100" />
+              <input type="search" value={barangaySearch} onChange={event => setBarangaySearch(event.target.value)} placeholder="Search barangay or Child Development Center..." className="block w-full rounded-lg border border-slate-200 bg-slate-50 py-2.5 pl-9 pr-3 text-sm font-normal text-slate-900 outline-none focus:border-sky-500 focus:bg-white focus:ring-2 focus:ring-sky-100" />
             </div>
           </label>
           <label className="w-full text-xs font-medium text-slate-600 sm:w-48">Academic year
@@ -906,9 +910,37 @@ const HeatmapMap = ({ expanded = false, exitHref = '', dashboard = false }) => {
           </div>
           <span className="text-xs text-slate-500"><strong className="font-bold text-slate-700">{mappedCdcs.length}</strong> mapped CDCs{selectedStatus !== 'all' ? ' (filtered)' : ''}</span>
         </div>
-        {barangaySearch.trim() && <div className="mt-2 max-h-32 overflow-y-auto rounded-xl border border-slate-200 bg-white" aria-label="Barangay search results">
-          {visibleBarangayRows.length ? visibleBarangayRows.map(row => <button type="button" key={row.key} className="flex w-full items-center justify-between px-3 py-2.5 text-left text-sm hover:bg-sky-50 focus:bg-sky-50" onClick={() => { selectBarangay(row.key); setBarangaySearch(''); }}><span>{row.barangay}</span><span className="text-xs text-slate-400">View details</span></button>) : <p className="p-3 text-sm text-slate-500">No matching barangays. Try a different name.</p>}
-        </div>}
+        {barangaySearch.trim() && (() => {
+          const q = barangaySearch.trim().toLowerCase();
+          const matchingCdcs = enrichedCdcs.filter((c) => `${c.name} ${c.barangay}`.toLowerCase().includes(q)).slice(0, 6);
+          return (
+            <div className="mt-2 max-h-48 overflow-y-auto rounded-xl border border-slate-200 bg-white" aria-label="Barangay search results">
+              {matchingCdcs.map((c) => (
+                <button
+                  type="button"
+                  key={`cdc-match-${c.id}`}
+                  className="flex w-full items-center justify-between border-b border-slate-100 px-3 py-2.5 text-left text-sm hover:bg-sky-50 focus:bg-sky-50"
+                  onClick={() => {
+                    const key = normalizeBarangayKey(c.barangay);
+                    if (key) selectBarangay(key);
+                    setFocusRequest({ id: c.id, ts: Date.now() });
+                    setBarangaySearch('');
+                  }}
+                >
+                  <span className="font-semibold text-slate-900">{c.name} <span className="text-xs font-normal text-slate-500">· {c.barangay}</span></span>
+                  <span className="rounded-md bg-sky-100 px-2 py-0.5 text-[10px] font-black text-[#0f4b94]">CDC Pin</span>
+                </button>
+              ))}
+              {visibleBarangayRows.map(row => (
+                <button type="button" key={row.key} className="flex w-full items-center justify-between border-b border-slate-100 px-3 py-2.5 text-left text-sm last:border-b-0 hover:bg-sky-50 focus:bg-sky-50" onClick={() => { selectBarangay(row.key); setBarangaySearch(''); }}>
+                  <span>{row.barangay}</span>
+                  <span className="text-xs text-slate-400">Barangay</span>
+                </button>
+              ))}
+              {!matchingCdcs.length && !visibleBarangayRows.length ? <p className="p-3 text-sm text-slate-500">No matching barangays. Try a different name.</p> : null}
+            </div>
+          );
+        })()}
       </header>
       <div className={`min-h-0 ${isExpanded ? 'flex-1 overflow-auto' : ''} grid ${detailsOpen && focusBarangay ? 'lg:grid-cols-[minmax(0,1fr)_340px]' : 'grid-cols-1'}`}>
         <div className="min-w-0">{renderMapCanvas(isExpanded ? '100%' : dashboard ? 'clamp(480px, 65vh, 640px)' : 'clamp(520px, 78vh, 860px)', isExpanded ? '260px' : '420px')}</div>

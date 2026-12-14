@@ -79,6 +79,10 @@ def shared_map_rows(academic_year=None):
                                'is_accredited': bool(c.is_accredited),
                                'accreditation_status': c.accreditation_status or 'pending',
                                'recognition_level': c.recognition_level or '',
+                               'accreditation_date': date_value(c.accreditation_date),
+                               'license_expiry_date': date_value(c.license_expiry_date),
+                               'contact_person': c.contact_person or '',
+                               'contact_number': c.contact_number or '',
                                'operating_days': c.operating_days, 'operating_hours': c.operating_hours}
                               for c in cdcs],
             },
