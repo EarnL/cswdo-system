@@ -462,6 +462,7 @@ export default function BarangayCDCRegistrationPage() {
                   latitude={form.latitude}
                   longitude={form.longitude}
                   onChange={({ latitude, longitude }) => setForm((p) => ({ ...p, latitude, longitude }))}
+                  onAddressDetected={(detectedAddress) => setForm((p) => ({ ...p, address: detectedAddress }))}
                   confirmed={pinConfirmed}
                   onConfirmChange={setPinConfirmed}
                 />

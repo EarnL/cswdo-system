@@ -42,6 +42,7 @@ function AdminLayout() {
     { section: 'Analytics', href: '/admin/national-benchmark', label: 'National Standards Comparison', icon: 'trophy' },
     { section: 'Programs', href: '/admin/accreditation', label: 'Accreditation', icon: 'shield' },
     { section: 'Programs', href: '/admin/programs', label: 'Program Overview', icon: 'programs' },
+    { section: 'Programs', href: '/admin/attendance', label: 'Class Attendance', icon: 'calendar' },
     { section: 'Programs', href: '/admin/curriculum-assessment', label: 'Curriculum Monitoring', icon: 'curriculum' },
     { section: 'Programs', href: '/admin/snp', label: 'SNP Planning', icon: 'nutrition' },
     { section: 'Administration', href: '/admin/users', label: 'Users & Roles', icon: 'users' },

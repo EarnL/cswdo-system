@@ -32,3 +32,4 @@ from .preopening import *
 from .cdc_registration import *
 from .population_basis import *
 from .child_transfer import *
+from .attendance import *

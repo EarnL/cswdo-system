@@ -41,6 +41,7 @@ from core.views.user_management_view import UserManagementViewSet
 from core.views.accreditation_request_view import AccreditationRequestViewSet
 from core.views.cdc_registration_view import CDCRegistrationRequestViewSet
 from core.views.special_needs_view import SpecialNeedsAssessmentViewSet
+from core.views.attendance_view import attendance_sheet, attendance_bulk_save
 
 from core.views.heatmap_view import heatmap_data, public_map_data
 from core.views.dashboard_view import dashboard_summary
@@ -142,6 +143,8 @@ urlpatterns = [
     path('location-analytics/', location_based_analytics, name='location_based_analytics'),
     path('benchmark-dashboard/', benchmark_dashboard_summary, name='benchmark_dashboard_summary'),
     path('predictive-analytics/', predictive_analytics_dashboard, name='predictive_analytics_dashboard'),
+    path('attendance/', attendance_sheet, name='attendance_sheet'),
+    path('attendance/bulk-save/', attendance_bulk_save, name='attendance_bulk_save'),
     path('notifications/', notification_summary, name='notification_summary'),
     path('notifications/all/', notification_list, name='notification_list'),
     path('notifications/mark-all-read/', notification_mark_all_read, name='notification_mark_all_read'),

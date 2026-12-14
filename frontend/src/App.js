@@ -64,6 +64,7 @@ const BarangayDashboardPage = lazy(() => import('./pages/BarangayDashboardPage')
 const BarangayCDCRegistrationPage = lazy(() => import('./pages/BarangayCDCRegistrationPage'));
 const BarangayCentersPage = lazy(() => import('./pages/BarangayCentersPage'));
 const CDCRegistrationReviewPage = lazy(() => import('./pages/CDCRegistrationReviewPage'));
+const DailyAttendancePage = lazy(() => import('./pages/DailyAttendancePage'));
 
 function AnimatedPage({ children }) {
   const location = useLocation();
@@ -152,6 +153,7 @@ function App() {
                   <Route path="regular-programs" element={<RegularProgramsPage />} />
                   <Route path="regular-programs/:programSection" element={<RegularProgramsPage />} />
                   <Route path="regular-programs/:programSection/:recordId" element={<RegularProgramDetailPage />} />
+                  <Route path="attendance" element={<DailyAttendancePage />} />
                   <Route path="curriculum-assessment" element={<CDCCurriculumPage />} />
                   <Route path="cdc-registration" element={<Navigate to="/admin/cdc-registrations" replace />} />
                   <Route path="cdc-registrations" element={<CDCRegistrationReviewPage />} />
@@ -190,6 +192,7 @@ function App() {
                   <Route path="special-needs/:assessmentId" element={<GrantToOperateGate><SpecialNeedsAssessmentPage /></GrantToOperateGate>} />
                   <Route path="reports/special-needs-summary" element={<GrantToOperateGate><SpecialNeedsSummaryPage /></GrantToOperateGate>} />
                   <Route path="students" element={<GrantToOperateGate><StudentProfilesPage /></GrantToOperateGate>} />
+                  <Route path="attendance" element={<GrantToOperateGate><DailyAttendancePage /></GrantToOperateGate>} />
                   <Route path="students/health-records" element={<GrantToOperateGate><HealthCheckupRecordsPage /></GrantToOperateGate>} />
                   <Route path="students/:childId/health-records" element={<GrantToOperateGate><HealthCheckupRecordsPage /></GrantToOperateGate>} />
                   <Route path="students/assessment-results" element={<GrantToOperateGate><StudentAssessmentResultsPage /></GrantToOperateGate>} />
@@ -256,6 +259,7 @@ function App() {
                   <Route path="regular-programs" element={<RegularProgramsPage />} />
                   <Route path="regular-programs/:programSection" element={<RegularProgramsPage />} />
                   <Route path="regular-programs/:programSection/:recordId" element={<RegularProgramDetailPage />} />
+                  <Route path="attendance" element={<DailyAttendancePage />} />
                   <Route path="curriculum-assessment" element={<CDCCurriculumPage />} />
                   <Route path="national-benchmark" element={<NationalBenchmarkPage />} />
                   <Route path="accreditation" element={<AccreditationPage />} />

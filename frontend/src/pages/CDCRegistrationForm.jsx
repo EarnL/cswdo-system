@@ -137,6 +137,7 @@ function CDCRegistrationForm() {
   const [mapPosition, setMapPosition] = useState(null);
   const [mapCenter, setMapCenter] = useState(DEFAULT_MAP_CENTER);
   const [locationSearch, setLocationSearch] = useState('');
+  const [locationSuggestions, setLocationSuggestions] = useState([]);
   const [locationSearchStatus, setLocationSearchStatus] = useState('');
   const [mapStyle, setMapStyle] = useState('satellite');
   const [createCdwNow, setCreateCdwNow] = useState(false);
@@ -245,17 +246,52 @@ function CDCRegistrationForm() {
     return insideBarangay([mapPosition[1], mapPosition[0]], selectedBarangayFeature.geometry) ? '' : 'The selected point may be outside the selected barangay. Please check the location.';
   }, [mapPosition, selectedBarangayFeature]);
 
-  const updateSelectedLocation = (latlng) => {
+  const reverseGeocodeAddress = useCallback(async (lat, lng) => {
+    setLocationSearchStatus('Detecting street address...');
+    try {
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 4500);
+      const res = await fetch(
+        `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lng}&zoom=18&addressdetails=1`,
+        { signal: controller.signal },
+      );
+      clearTimeout(timeout);
+      if (!res.ok) throw new Error('reverse failed');
+      const data = await res.json();
+      const addr = data?.address || {};
+      const parts = [
+        addr.amenity || addr.building || addr.public_building || '',
+        addr.road || addr.residential || addr.neighbourhood || '',
+        addr.suburb || addr.village || selectedBarangay?.name || '',
+        addr.city || 'Lucena City',
+      ].filter(Boolean);
+      const resolved = parts.join(', ') || data?.display_name || (selectedBarangay?.name ? `Barangay ${selectedBarangay.name}, Lucena City` : 'Lucena City, Quezon');
+      setFormData((prev) => ({ ...prev, address: resolved }));
+      setErrors((prev) => ({ ...prev, address: '' }));
+      setLocationSearchStatus(`Address auto-filled: ${resolved}`);
+    } catch {
+      const fallback = selectedBarangay?.name ? `Barangay ${selectedBarangay.name}, Lucena City, Quezon` : 'Lucena City, Quezon';
+      setFormData((prev) => ({ ...prev, address: prev.address || fallback }));
+      setLocationSearchStatus('Location pinned. You may refine the street address below.');
+    }
+  }, [selectedBarangay]);
+
+  const updateSelectedLocation = (latlng, prefilledAddress = '') => {
     const lat = Number(latlng.lat).toFixed(6);
     const lng = Number(latlng.lng).toFixed(6);
     setFormData((prev) => ({
       ...prev,
       latitude: lat,
       longitude: lng,
+      ...(prefilledAddress ? { address: prefilledAddress } : {}),
     }));
     setMapPosition([Number(lat), Number(lng)]);
-
-    setErrors((prev) => ({ ...prev, latitude: '', longitude: '' }));
+    setErrors((prev) => ({ ...prev, latitude: '', longitude: '', ...(prefilledAddress ? { address: '' } : {}) }));
+    if (prefilledAddress) {
+      setLocationSearchStatus(`Pinned & address auto-filled: ${prefilledAddress}`);
+    } else {
+      reverseGeocodeAddress(lat, lng);
+    }
   };
 
   const handleMapClick = (latlng) => {
@@ -274,30 +310,74 @@ function CDCRegistrationForm() {
     updateSelectedLocation({ lat: mapCenter[0], lng: mapCenter[1] });
   };
 
+  const selectLocationSuggestion = (item) => {
+    const lat = Number(item.lat);
+    const lng = Number(item.lon);
+    if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
+    const shortAddr = (item.display_name || '').split(',').slice(0, 4).join(', ').trim();
+    setLocationSuggestions([]);
+    setLocationSearch(shortAddr);
+    setSearchTarget([lat, lng]);
+    updateSelectedLocation({ lat, lng }, shortAddr);
+  };
+
+  // Automatic debounced search as the user types
+  useEffect(() => {
+    const q = locationSearch.trim();
+    if (q.length < 3) {
+      setLocationSuggestions([]);
+      return undefined;
+    }
+    const controller = new AbortController();
+    const timer = setTimeout(async () => {
+      setLocationSearchStatus('Searching Lucena City...');
+      try {
+        const brgyPart = selectedBarangay?.name ? `${selectedBarangay.name}, ` : '';
+        const response = await fetch(
+          `https://nominatim.openstreetmap.org/search?format=json&limit=5&addressdetails=1&q=${encodeURIComponent(`${q}, ${brgyPart}Lucena City, Quezon, Philippines`)}`,
+          { signal: controller.signal },
+        );
+        const results = await response.json();
+        if (Array.isArray(results) && results.length) {
+          setLocationSuggestions(results);
+          setLocationSearchStatus(`${results.length} matching place(s) found — click one to auto-pin & fill address.`);
+        } else {
+          setLocationSuggestions([]);
+          setLocationSearchStatus('No matching landmark found. Click directly on the map to pin.');
+        }
+      } catch (err) {
+        if (err?.name !== 'AbortError') {
+          setLocationSuggestions([]);
+          setLocationSearchStatus('Auto-search unavailable right now.');
+        }
+      }
+    }, 450);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [locationSearch, selectedBarangay]);
+
   const handleLocationSearch = async () => {
     const query = locationSearch.trim();
     if (!query) return;
+    if (locationSuggestions.length > 0) {
+      selectLocationSuggestion(locationSuggestions[0]);
+      return;
+    }
 
     setLocationSearchStatus('Searching...');
     const activity = beginRequest();
     try {
-      const response = await fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(`${query}, Lucena City, Quezon, Philippines`)}`);
+      const brgyPart = selectedBarangay?.name ? `${selectedBarangay.name}, ` : '';
+      const response = await fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=5&addressdetails=1&q=${encodeURIComponent(`${query}, ${brgyPart}Lucena City, Quezon, Philippines`)}`);
       const results = await response.json();
       if (!Array.isArray(results) || !results.length) {
         setLocationSearchStatus('No matching location found.');
         return;
       }
 
-      const lat = Number(results[0].lat);
-      const lng = Number(results[0].lon);
-      if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
-        setLocationSearchStatus('No matching location found.');
-        return;
-      }
-
-      setSearchTarget([lat, lng]);
-      updateSelectedLocation({ lat, lng });
-      setLocationSearchStatus('Location found. Adjust the pin if needed.');
+      selectLocationSuggestion(results[0]);
     } catch (error) {
       console.error('Location search failed:', error);
       setLocationSearchStatus('Search is unavailable right now.');
@@ -492,7 +572,7 @@ function CDCRegistrationForm() {
               </select>
             </Field>
             <Field label="Full Address *" error={errors.address}>
-              <input type="text" name="address" value={formData.address} onChange={handleChange} className={inputClass('address')} placeholder="Enter complete address" />
+              <input type="text" name="address" value={formData.address} onChange={handleChange} className={inputClass('address')} placeholder="Purok / Street (also auto-fills when pinned on map)" />
             </Field>
             <Field label="Email" error={errors.email}>
               <input type="email" name="email" value={formData.email} onChange={handleChange} className="cdc-form-input" placeholder="Enter email address" />
@@ -510,23 +590,40 @@ function CDCRegistrationForm() {
         </>}
         {step === 1 && <FormSection icon="map" title="Center Location">            <Field label="Select Location on Map *" error={errors.latitude || errors.longitude}>
               <div className="cdc-map-wrapper">
-                <div className="mb-3 grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto]">
-                  <input
-                    type="search"
-                    value={locationSearch}
-                    onChange={(event) => setLocationSearch(event.target.value)}
-                    onKeyDown={(event) => {
-                      if (event.key === 'Enter') {
-                        event.preventDefault();
-                        handleLocationSearch();
-                      }
-                    }}
-                    className="cdc-form-input"
-                    placeholder="Search CDC address, barangay, or nearby landmark"
-                  />
-                  <button type="button" onClick={handleLocationSearch} className="lgu-button-secondary justify-center">
-                    Search
-                  </button>
+                <div className="mb-3">
+                  <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto]">
+                    <input
+                      type="search"
+                      value={locationSearch}
+                      onChange={(event) => setLocationSearch(event.target.value)}
+                      onKeyDown={(event) => {
+                        if (event.key === 'Enter') {
+                          event.preventDefault();
+                          handleLocationSearch();
+                        }
+                      }}
+                      className="cdc-form-input"
+                      placeholder="Type street, purok, barangay hall, or landmark (auto-searches)..."
+                    />
+                    <button type="button" onClick={handleLocationSearch} className="lgu-button-secondary justify-center">
+                      Find &amp; Pin
+                    </button>
+                  </div>
+                  {locationSuggestions.length > 0 ? (
+                    <div className="mt-1.5 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-lg">
+                      {locationSuggestions.map((item) => (
+                        <button
+                          key={`${item.place_id}-${item.lat}-${item.lon}`}
+                          type="button"
+                          onClick={() => selectLocationSuggestion(item)}
+                          className="flex w-full items-start justify-between gap-2 border-b border-slate-100 px-3.5 py-2.5 text-left text-xs transition last:border-b-0 hover:bg-sky-50"
+                        >
+                          <span className="font-semibold text-slate-800">{item.display_name}</span>
+                          <span className="shrink-0 rounded-md bg-sky-100 px-2 py-0.5 text-[10px] font-black text-[#0f4b94]">Auto-Pin</span>
+                        </button>
+                      ))}
+                    </div>
+                  ) : null}
                 </div>
                 <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                   <p className="text-xs font-semibold text-slate-600">Switch to <strong>Satellite</strong> view to locate the exact CDC building roof, then click or drag the pin inside <strong>{selectedBarangay?.name ? `Barangay ${selectedBarangay.name}` : 'your selected barangay'}</strong>.</p>
@@ -581,6 +678,19 @@ function CDCRegistrationForm() {
                   </label>
                 </div>
 </details>
+                <div className="mt-3 rounded-xl border border-slate-200 bg-slate-50/70 p-3">
+                  <label className="block text-xs font-black uppercase tracking-wide text-slate-600">
+                    Auto-Filled Full Address (editable)
+                    <input
+                      type="text"
+                      name="address"
+                      value={formData.address}
+                      onChange={handleChange}
+                      className="cdc-form-input mt-1.5 bg-white"
+                      placeholder="Click on the map or pick a search suggestion to auto-fill address"
+                    />
+                  </label>
+                </div>
                 <div className="mt-3 flex flex-wrap gap-2">
                   <button type="button" onClick={handleUseMapCenter} className="lgu-button-secondary">
                     Use Map Center

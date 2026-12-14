@@ -1285,7 +1285,7 @@ function ChecklistForm({
                           <tr>
                             <th className="px-3 py-2">Indicator, Method &amp; Evidence to Gather</th>
                             <th className="w-20 px-3 py-2">Pts</th>
-                            <th className="w-44 px-3 py-2">Rating (1 / 0)</th>
+                            <th className="w-52 px-3 py-2 text-center">Complied? (Yes / No)</th>
                             <th className="w-64 px-3 py-2">Remarks</th>
                             <th className="w-24 px-3 py-2 text-center">Guideline</th>
                           </tr>
@@ -1310,16 +1310,40 @@ function ChecklistForm({
                                 </td>
                                 <td className="px-3 py-3 font-bold text-slate-600">{item.points} pt</td>
                                 <td className="px-3 py-3">
-                                  <select
-                                    value={answers[item.id]?.compliance || ''}
-                                    onChange={(event) => setItemAnswer(item.id, 'compliance', event.target.value)}
-                                    disabled={disabled}
-                                    className="w-full rounded-lg border border-slate-300 bg-white px-2 py-2 font-semibold"
-                                  >
-                                    <option value="">Select</option>
-                                    <option value="yes">Complied (1 pt)</option>
-                                    <option value="no">Not Complied (0 pts)</option>
-                                  </select>
+                                  <div className="flex items-center justify-center gap-2" role="group" aria-label={`Compliance rating for indicator ${item.number}`}>
+                                    <label
+                                      className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-black transition ${
+                                        answers[item.id]?.compliance === 'yes'
+                                          ? 'border-emerald-500 bg-emerald-50 text-emerald-800 shadow-xs'
+                                          : 'border-slate-300 bg-white text-slate-600 hover:border-emerald-300 hover:bg-emerald-50/40'
+                                      } ${disabled ? 'cursor-not-allowed opacity-60' : ''}`}
+                                    >
+                                      <input
+                                        type="checkbox"
+                                        checked={answers[item.id]?.compliance === 'yes'}
+                                        onChange={() => setItemAnswer(item.id, 'compliance', answers[item.id]?.compliance === 'yes' ? '' : 'yes')}
+                                        disabled={disabled}
+                                        className="h-4 w-4 rounded border-slate-300 accent-emerald-600"
+                                      />
+                                      <span>Yes</span>
+                                    </label>
+                                    <label
+                                      className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-black transition ${
+                                        answers[item.id]?.compliance === 'no'
+                                          ? 'border-rose-500 bg-rose-50 text-rose-800 shadow-xs'
+                                          : 'border-slate-300 bg-white text-slate-600 hover:border-rose-300 hover:bg-rose-50/40'
+                                      } ${disabled ? 'cursor-not-allowed opacity-60' : ''}`}
+                                    >
+                                      <input
+                                        type="checkbox"
+                                        checked={answers[item.id]?.compliance === 'no'}
+                                        onChange={() => setItemAnswer(item.id, 'compliance', answers[item.id]?.compliance === 'no' ? '' : 'no')}
+                                        disabled={disabled}
+                                        className="h-4 w-4 rounded border-slate-300 accent-rose-600"
+                                      />
+                                      <span>No</span>
+                                    </label>
+                                  </div>
                                 </td>
                                 <td className="px-3 py-3">
                                   <input

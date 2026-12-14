@@ -84,6 +84,7 @@ export default function LucenaLocationPickerMap({
   latitude = '',
   longitude = '',
   onChange,
+  onAddressDetected = null,
   excludeCdcId = null,
   confirmed = false,
   onConfirmChange = null,
@@ -92,6 +93,7 @@ export default function LucenaLocationPickerMap({
   const [mapStyle, setMapStyle] = useState('satellite');
   const [expanded, setExpanded] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
+  const [searchSuggestions, setSearchSuggestions] = useState([]);
   const [searchTarget, setSearchTarget] = useState(null);
   const [searchStatus, setSearchStatus] = useState('');
   const [pinError, setPinError] = useState('');
@@ -170,13 +172,17 @@ export default function LucenaLocationPickerMap({
         addr.suburb || addr.village || barangayName || '',
         addr.city || 'Lucena City',
       ].filter(Boolean);
-      setDetectedPlace(parts.join(', ') || data?.display_name || `Barangay ${barangayName}, Lucena City`);
+      const resolved = parts.join(', ') || data?.display_name || `Barangay ${barangayName}, Lucena City`;
+      setDetectedPlace(resolved);
+      onAddressDetected?.(resolved);
     } catch {
-      setDetectedPlace(barangayName ? `Inside Barangay ${barangayName}, Lucena City` : 'Lucena City, Quezon');
+      const fallback = barangayName ? `Barangay ${barangayName}, Lucena City, Quezon` : 'Lucena City, Quezon';
+      setDetectedPlace(fallback);
+      onAddressDetected?.(fallback);
     }
-  }, [barangayName]);
+  }, [barangayName, onAddressDetected]);
 
-  const handlePick = useCallback((latlng) => {
+  const handlePick = useCallback((latlng, prefilledAddress = '') => {
     const lat = Number(latlng.lat.toFixed(6));
     const lng = Number(latlng.lng.toFixed(6));
     if (selectedFeature && !insideBarangayPolygon([lng, lat], selectedFeature.geometry)) {
@@ -186,23 +192,77 @@ export default function LucenaLocationPickerMap({
     setPinError('');
     onChange?.({ latitude: String(lat), longitude: String(lng) });
     onConfirmChange?.(false);
-    reverseGeocode(lat, lng);
-  }, [selectedFeature, barangayName, onChange, onConfirmChange, reverseGeocode]);
+    if (prefilledAddress) {
+      setDetectedPlace(prefilledAddress);
+      onAddressDetected?.(prefilledAddress);
+    } else {
+      reverseGeocode(lat, lng);
+    }
+  }, [selectedFeature, barangayName, onChange, onConfirmChange, onAddressDetected, reverseGeocode]);
+
+  const selectSuggestion = useCallback((item) => {
+    const lat = Number(item.lat);
+    const lng = Number(item.lon);
+    if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
+    const shortAddr = (item.display_name || '').split(',').slice(0, 4).join(', ').trim();
+    setSearchTarget([lat, lng]);
+    setSearchSuggestions([]);
+    setSearchQuery(shortAddr);
+    setSearchStatus(`Pinned & address filled: ${shortAddr}`);
+    handlePick({ lat, lng }, shortAddr);
+  }, [handlePick]);
+
+  // Automatic debounced location search as the user types
+  useEffect(() => {
+    const q = searchQuery.trim();
+    if (q.length < 3) {
+      setSearchSuggestions([]);
+      return undefined;
+    }
+    const controller = new AbortController();
+    const timer = setTimeout(async () => {
+      setSearchStatus('Searching Lucena City...');
+      try {
+        const res = await fetch(
+          `https://nominatim.openstreetmap.org/search?format=json&limit=5&addressdetails=1&q=${encodeURIComponent(`${q}, ${barangayName ? `${barangayName}, ` : ''}Lucena City, Quezon, Philippines`)}`,
+          { signal: controller.signal },
+        );
+        const data = await res.json();
+        if (Array.isArray(data) && data.length) {
+          setSearchSuggestions(data);
+          setSearchStatus(`${data.length} matching place(s) found — click one to auto-pin & fill address.`);
+        } else {
+          setSearchSuggestions([]);
+          setSearchStatus('No landmark found. Switch to Satellite view and click directly on the CDC building.');
+        }
+      } catch (err) {
+        if (err?.name !== 'AbortError') {
+          setSearchSuggestions([]);
+          setSearchStatus('Auto-search unavailable offline. Click directly on the map to pin the CDC building.');
+        }
+      }
+    }, 450);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [searchQuery, barangayName]);
 
   const handleSearch = async () => {
     const q = searchQuery.trim();
     if (!q) return;
+    if (searchSuggestions.length > 0) {
+      selectSuggestion(searchSuggestions[0]);
+      return;
+    }
     setSearchStatus('Searching Lucena City...');
     try {
       const res = await fetch(
-        `https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(`${q}, ${barangayName ? `${barangayName}, ` : ''}Lucena City, Quezon, Philippines`)}`,
+        `https://nominatim.openstreetmap.org/search?format=json&limit=5&addressdetails=1&q=${encodeURIComponent(`${q}, ${barangayName ? `${barangayName}, ` : ''}Lucena City, Quezon, Philippines`)}`,
       );
       const data = await res.json();
       if (Array.isArray(data) && data.length) {
-        const lat = Number(data[0].lat);
-        const lng = Number(data[0].lon);
-        setSearchTarget([lat, lng]);
-        setSearchStatus(`Centered on: ${data[0].display_name.split(',').slice(0, 3).join(',')}`);
+        selectSuggestion(data[0]);
       } else {
         setSearchStatus('Landmark not found. Switch to Satellite view and click directly on the CDC building.');
       }
@@ -235,28 +295,45 @@ export default function LucenaLocationPickerMap({
         </div>
       </div>
 
-      {/* Search Bar */}
-      <div className="flex flex-col gap-2 sm:flex-row">
-        <input
-          type="search"
-          value={searchQuery}
-          onChange={(e) => setSearchQuery(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') {
-              e.preventDefault();
-              handleSearch();
-            }
-          }}
-          placeholder="Search street, purok, barangay hall, or nearby landmark..."
-          className="flex-1 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-900 focus:border-[#0f4b94] focus:outline-none"
-        />
-        <button
-          type="button"
-          onClick={handleSearch}
-          className="rounded-xl bg-[#0f4b94] px-4 py-2 text-xs font-black text-white hover:bg-[#0b3b76]"
-        >
-          Find on Map
-        </button>
+      {/* Auto-Search Bar with Live Suggestions */}
+      <div className="relative">
+        <div className="flex flex-col gap-2 sm:flex-row">
+          <input
+            type="search"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault();
+                handleSearch();
+              }
+            }}
+            placeholder="Type street, purok, barangay hall, or landmark (auto-searches)..."
+            className="flex-1 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-900 focus:border-[#0f4b94] focus:outline-none"
+          />
+          <button
+            type="button"
+            onClick={handleSearch}
+            className="rounded-xl bg-[#0f4b94] px-4 py-2 text-xs font-black text-white hover:bg-[#0b3b76]"
+          >
+            Find &amp; Pin
+          </button>
+        </div>
+        {searchSuggestions.length > 0 ? (
+          <div className="mt-1.5 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-lg">
+            {searchSuggestions.map((item) => (
+              <button
+                key={`${item.place_id}-${item.lat}-${item.lon}`}
+                type="button"
+                onClick={() => selectSuggestion(item)}
+                className="flex w-full items-start justify-between gap-2 border-b border-slate-100 px-3.5 py-2.5 text-left text-xs transition last:border-b-0 hover:bg-sky-50"
+              >
+                <span className="font-semibold text-slate-800">{item.display_name}</span>
+                <span className="shrink-0 rounded-md bg-sky-100 px-2 py-0.5 text-[10px] font-black text-[#0f4b94]">Auto-Pin</span>
+              </button>
+            ))}
+          </div>
+        ) : null}
       </div>
 
       {searchStatus ? <p className="text-xs font-medium text-slate-600">{searchStatus}</p> : null}

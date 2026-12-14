@@ -109,6 +109,7 @@ function PredictiveAnalyticsPage() {
   const [error, setError] = useState('');
   const [activeInsight, setActiveInsight] = useState(null);
   const [chartTab, setChartTab] = useState('enrollment');
+  const [selectedBarangay, setSelectedBarangay] = useState('all');
   const [barangayQuery, setBarangayQuery] = useState('');
   const [query, setQuery] = useState('');
   const [riskFilter, setRiskFilter] = useState('all');
@@ -170,17 +171,75 @@ function PredictiveAnalyticsPage() {
     : `${forecast?.forecast_horizon_years || 4} forecast years`;
   const labels = series.labels || [];
   const axisLabels = labels.map((yearLabel, index) => (index === 0 ? `${yearLabel} (Current)` : `${yearLabel} (Proj.)`));
-  const enrollmentValues = (series.enrollment || []).map(value => value == null ? null : Math.round(value));
-  const capacityGapValues = (series.capacity_gap || []).map(value => value == null ? null : Math.round(value));
-  const unenrolledValues = (series.predicted_unenrolled || []).map(value => value == null ? null : Math.round(value));
-  const requiredCdcValues = (series.required_cdcs || []).map(value => value == null ? null : Math.round(value));
-  const totalCapacityValues = (series.total_capacity || []).map(value => value == null ? null : Math.round(value));
-  const existingUnitsValues = (series.existing_capacity_units || []).map(value => value == null ? null : Number(value));
+  const barangayOptions = [...(forecast?.barangay_forecasts || [])]
+    .sort((a, b) => String(a.barangay || '').localeCompare(String(b.barangay || '')));
+  const activeBarangayRow = selectedBarangay === 'all'
+    ? null
+    : barangayOptions.find((row) => String(row.barangay_id ?? row.barangay) === String(selectedBarangay)) || null;
+  const activeBarangayCdcs = activeBarangayRow
+    ? allForecasts.filter((c) => String(c.barangay || '').toLowerCase() === String(activeBarangayRow.barangay || '').toLowerCase())
+    : [];
+
+  const scopeLabel = activeBarangayRow ? `Barangay ${activeBarangayRow.barangay}` : 'All Lucena City';
+  const brgyCapacity = activeBarangayRow
+    ? (activeBarangayCdcs.length
+      ? (activeBarangayCdcs.every((c) => c.effective_capacity != null)
+        ? activeBarangayCdcs.reduce((sum, c) => sum + Number(c.effective_capacity || 0), 0)
+        : null)
+      : 0)
+    : null;
+
+  const enrollmentValues = activeBarangayRow
+    ? labels.map((_, i) => {
+      if (activeBarangayCdcs.length) {
+        return Math.round(activeBarangayCdcs.reduce((sum, c) => sum + Number(c.forecast_points?.[i]?.projected_enrollment || 0), 0));
+      }
+      const pt = activeBarangayRow.forecast_points?.[i];
+      return pt?.projected_enrollment == null ? 0 : Math.round(Number(pt.projected_enrollment));
+    })
+    : (series.enrollment || []).map(value => value == null ? null : Math.round(value));
+
+  const capacityGapValues = activeBarangayRow
+    ? labels.map((_, i) => {
+      if (!activeBarangayCdcs.length) return 0;
+      if (!activeBarangayCdcs.every((c) => c.effective_capacity != null)) return null;
+      return Math.round(activeBarangayCdcs.reduce((sum, c) => {
+        const proj = Number(c.forecast_points?.[i]?.projected_enrollment || 0);
+        const cap = Number(c.effective_capacity || 0);
+        return sum + Math.max(0, proj - cap);
+      }, 0));
+    })
+    : (series.capacity_gap || []).map(value => value == null ? null : Math.round(value));
+
+  const unenrolledValues = activeBarangayRow
+    ? labels.map((_, i) => {
+      const val = activeBarangayRow.forecast_points?.[i]?.coverage_gap;
+      return val == null ? null : Math.round(Number(val));
+    })
+    : (series.predicted_unenrolled || []).map(value => value == null ? null : Math.round(value));
+
+  const requiredCdcValues = activeBarangayRow
+    ? labels.map((_, i) => {
+      const pop = activeBarangayRow.forecast_points?.[i]?.eligible_children;
+      return pop == null ? null : Math.ceil(Number(pop) / 30);
+    })
+    : (series.required_cdcs || []).map(value => value == null ? null : Math.round(value));
+
+  const totalCapacityValues = activeBarangayRow
+    ? labels.map(() => (brgyCapacity == null ? null : Math.round(brgyCapacity)))
+    : (series.total_capacity || []).map(value => value == null ? null : Math.round(value));
+
+  const existingUnitsValues = activeBarangayRow
+    ? labels.map(() => (brgyCapacity == null ? null : Number((brgyCapacity / 30).toFixed(1))))
+    : (series.existing_capacity_units || []).map(value => value == null ? null : Number(value));
+
   const hasCapacitySeries = totalCapacityValues.some((v) => v != null);
   const hasExistingUnitsSeries = existingUnitsValues.some((v) => v != null);
-  const scenarioBadge = summary.trend_supported_cdcs
-    ? `Trend-Supported (${summary.trend_supported_cdcs}/${allForecasts.length} CDCs)`
-    : `Constant Baseline (0/${allForecasts.length} CDCs w/ ≥1-yr history)`;
+  const scenarioBadge = activeBarangayRow
+    ? `${scopeLabel} · ${basisLabel(activeBarangayRow.evidence_level)}`
+    : summary.trend_supported_cdcs
+      ? `Trend-Supported (${summary.trend_supported_cdcs}/${allForecasts.length} CDCs)`
+      : `Constant Baseline (0/${allForecasts.length} CDCs w/ ≥1-yr history)`;
 
   // Tab 1: Multi-Line Forecast (Projected Enrollment vs. Total Effective Capacity — same scale)
   const enrollmentDatasets = [
@@ -349,17 +408,37 @@ function PredictiveAnalyticsPage() {
             <p className="mt-2 text-xs text-slate-500">Constant scenarios hold the current count unchanged. Future births, migration and new facilities are not assumed. Demand represents potential need for public CDC services.</p></details>
           </section>
           <section className="space-y-4">
-            <div role="tablist" aria-label="Forecast charts" className="flex flex-wrap gap-2">
-              {[['enrollment', 'Enrollment'], ['capacity', 'Capacity'], ['demand', 'Barangay Demand']].map(([key, label]) => (
-                <button key={key} type="button" role="tab" id={`forecast-tab-${key}`} aria-selected={chartTab === key} aria-controls="forecast-chart-panel" onClick={() => setChartTab(key)} className={`rounded-xl border px-4 py-2 text-sm font-semibold ${chartTab === key ? 'border-blue-600 bg-blue-50 text-blue-700' : 'border-slate-200 bg-white text-slate-600'}`}>{label}</button>
-              ))}
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div role="tablist" aria-label="Forecast charts" className="flex flex-wrap gap-2">
+                {[['enrollment', 'Enrollment'], ['capacity', 'Capacity'], ['demand', 'Barangay Demand']].map(([key, label]) => (
+                  <button key={key} type="button" role="tab" id={`forecast-tab-${key}`} aria-selected={chartTab === key} aria-controls="forecast-chart-panel" onClick={() => setChartTab(key)} className={`rounded-xl border px-4 py-2 text-sm font-semibold ${chartTab === key ? 'border-blue-600 bg-blue-50 text-blue-700' : 'border-slate-200 bg-white text-slate-600'}`}>{label}</button>
+                ))}
+              </div>
+              <div className="flex items-center gap-2">
+                <label htmlFor="predictive-barangay-filter" className="text-xs font-black uppercase tracking-wide text-slate-600">
+                  Barangay Scope:
+                </label>
+                <select
+                  id="predictive-barangay-filter"
+                  value={selectedBarangay}
+                  onChange={(e) => setSelectedBarangay(e.target.value)}
+                  className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-bold text-slate-800 shadow-xs focus:border-[#0f4b94] focus:outline-none"
+                >
+                  <option value="all">All Lucena City (Citywide)</option>
+                  {barangayOptions.map((row) => (
+                    <option key={row.barangay_id ?? row.barangay} value={String(row.barangay_id ?? row.barangay)}>
+                      {row.barangay} ({row.cdc_count || 0} CDC{row.cdc_count === 1 ? '' : 's'})
+                    </option>
+                  ))}
+                </select>
+              </div>
             </div>
             <div id="forecast-chart-panel" role="tabpanel" aria-labelledby={`forecast-tab-${chartTab}`} className="grid gap-4 xl:grid-cols-2">
             {chartTab === 'enrollment' && <div className="xl:col-span-2">
             <ChartPanel
-              title="Projected Enrollment vs. Total CDC Capacity"
+              title={activeBarangayRow ? `Projected Enrollment vs. Total CDC Capacity — ${scopeLabel}` : 'Projected Enrollment vs. Total CDC Capacity'}
               kicker="Multi-year enrollment trend"
-              subtitle="Compares projected child enrollment against current total effective CDC slot capacity across all forecast years."
+              subtitle={`Compares projected child enrollment against current total effective CDC slot capacity for ${scopeLabel} across all forecast years.`}
               badge={scenarioBadge}
               icon="children"
               tone="blue"
