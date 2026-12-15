@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import api from '../api';
 import FilePreviewModal from './FilePreviewModal';
 
-export default function SubmittedRequirementsPanel({ cdcId, title = 'Submitted Accreditation Requirements & Documentary Proofs (MOVs)', defaultExpanded = true }) {
+export default function SubmittedRequirementsPanel({ cdcId, title = 'Submitted Accreditation Requirements & Documentary Proofs (MOVs)', defaultExpanded = false }) {
   const [workspace, setWorkspace] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -48,13 +48,29 @@ export default function SubmittedRequirementsPanel({ cdcId, title = 'Submitted A
   const groupsByKey = Object.fromEntries((workspace?.groups || []).map((g) => [g.key, g]));
 
   return (
-    <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-slate-50/80 px-5 py-4">
-        <div>
+    <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm transition">
+      <div
+        role="button"
+        tabIndex={0}
+        onClick={() => setExpanded((prev) => !prev)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            setExpanded((prev) => !prev);
+          }
+        }}
+        className={`flex cursor-pointer flex-wrap items-center justify-between gap-3 px-5 py-4 transition hover:bg-sky-50/50 ${expanded ? 'border-b border-slate-200 bg-slate-50/80' : 'bg-white'}`}
+      >
+        <div className="min-w-0">
           <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-[#0f4b94]">
             CDW Input · Document Review (MOV Packet)
           </p>
-          <h3 className="mt-0.5 text-lg font-black text-slate-900">{title}</h3>
+          <h3 className="mt-0.5 text-base font-black text-slate-900 sm:text-lg">{title}</h3>
+          {!expanded ? (
+            <p className="mt-0.5 text-xs text-slate-500">
+              Collapsed to keep your checklist in view — click to inspect uploaded proofs &amp; live operational records.
+            </p>
+          ) : null}
         </div>
         <div className="flex items-center gap-2.5">
           {workspace ? (
@@ -70,10 +86,18 @@ export default function SubmittedRequirementsPanel({ cdcId, title = 'Submitted A
           ) : null}
           <button
             type="button"
-            onClick={() => setExpanded((prev) => !prev)}
-            className="rounded-xl border border-slate-300 bg-white px-3.5 py-1.5 text-xs font-bold text-slate-700 transition hover:bg-slate-100"
+            onClick={(e) => {
+              e.stopPropagation();
+              setExpanded((prev) => !prev);
+            }}
+            className={`inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-1.5 text-xs font-black transition ${
+              expanded
+                ? 'border-slate-300 bg-white text-slate-700 hover:bg-slate-100'
+                : 'border-[#0f4b94] bg-[#0f4b94] text-white hover:bg-[#0b3b76]'
+            }`}
           >
-            {expanded ? 'Hide Details' : 'Show Requirements'}
+            <span>{expanded ? 'Hide MOV Packet' : 'Show MOV Packet'}</span>
+            <span aria-hidden="true">{expanded ? '▲' : '▼'}</span>
           </button>
         </div>
       </div>

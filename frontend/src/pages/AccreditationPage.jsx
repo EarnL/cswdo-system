@@ -243,6 +243,11 @@ function AccreditationPage() {
       return;
     }
 
+    if (isCDW && selected?.id === request.id) {
+      setSelected(null);
+      return;
+    }
+
     setSelected(request);
     setHeaderAnswers(request.header_answers || {});
     setAnswers(request.checklist_answers || {});
@@ -252,7 +257,50 @@ function AccreditationPage() {
     setActiveSection(0);
     setMessage('');
     setError('');
-  }, [isAdmin, navigate, requestId]);
+    if (isCDW) {
+      setTimeout(() => {
+        document.getElementById('cdw-accreditation-detail')?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+      }, 60);
+    }
+  }, [isAdmin, isCDW, navigate, requestId, selected?.id]);
+
+  const downloadChecklistPdf = async (request) => {
+    if (!request?.id) return;
+    try {
+      const response = await api.get(`/accreditation-requests/${request.id}/checklist-pdf/`, {
+        responseType: 'blob',
+        cache: false,
+      });
+      const url = URL.createObjectURL(response.data);
+      const anchor = document.createElement('a');
+      anchor.href = url;
+      anchor.download = `ECCD_Assessment_Checklist_REQ-${String(request.id).padStart(4, '0')}.pdf`;
+      anchor.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch {
+      setError('Unable to download the assessment checklist PDF right now.');
+    }
+  };
+
+  const printChecklistPdf = async (request) => {
+    if (!request?.id) return;
+    try {
+      const response = await api.get(`/accreditation-requests/${request.id}/checklist-pdf/`, {
+        responseType: 'blob',
+        cache: false,
+      });
+      const url = URL.createObjectURL(response.data);
+      const win = window.open(url, '_blank', 'noopener,noreferrer');
+      if (win) {
+        win.addEventListener?.('load', () => {
+          try { win.print(); } catch { /* ignore */ }
+        });
+      }
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+    } catch {
+      window.print();
+    }
+  };
 
   useEffect(() => {
     if (!notificationFocus || selected || !filteredRequests.length) return;
@@ -578,41 +626,62 @@ function AccreditationPage() {
 
           <AccreditationHistory requests={filteredRequests} onOpen={openRequest} selected={selected} isFocusedRequest={isFocusedRequest} />
 
-          {(selected || latestRequest) ? (
-            <div className="space-y-5">
-              <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+          {selected ? (
+            <div id="cdw-accreditation-detail" className="space-y-5">
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border-2 border-[#0f4b94]/25 bg-white p-5 shadow-sm">
                 <div>
                   <p className="text-[11px] font-bold uppercase tracking-wider text-[#0f4b94]">
-                    Evaluation Output · REQ-{String((selected || latestRequest).id).padStart(4, '0')}
+                    Evaluation Output · REQ-{String(selected.id).padStart(4, '0')}
                   </p>
-                  <h2 className="mt-0.5 text-xl font-black text-slate-900">{(selected || latestRequest).cdc_name}</h2>
+                  <h2 className="mt-0.5 text-xl font-black text-slate-900">{selected.cdc_name}</h2>
                   <p className="text-xs text-slate-500">
-                    {(selected || latestRequest).status_label} · Submitted {formatDateTime((selected || latestRequest).requested_at)}
+                    {selected.status_label} · Submitted {formatDateTime(selected.requested_at)}
                   </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => downloadChecklistPdf(selected)}
+                    className="rounded-xl bg-[#0f4b94] px-3.5 py-2 text-xs font-black text-white shadow-xs hover:bg-[#0b3b76]"
+                  >
+                    Download Checklist PDF
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => printChecklistPdf(selected)}
+                    className="rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-black text-slate-700 hover:bg-slate-50"
+                  >
+                    Print Checklist
+                  </button>
                   <Link
-                    className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50"
-                    to={`/cdw/accreditation-requirements/${(selected || latestRequest).cdc}`}
+                    className="rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50"
+                    to={`/cdw/accreditation-requirements/${selected.cdc}`}
                   >
                     Open Submitted Requirements
                   </Link>
-                  {(selected || latestRequest).status === 'approved' ? (
+                  {selected.status === 'approved' ? (
                     <button
                       type="button"
-                      onClick={() => downloadGrantToOperate(selected || latestRequest)}
-                      className="rounded-xl bg-emerald-600 px-4 py-2 text-xs font-black text-white shadow-sm hover:bg-emerald-700"
+                      onClick={() => downloadGrantToOperate(selected)}
+                      className="rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-black text-white shadow-sm hover:bg-emerald-700"
                     >
-                      Download Certificate of Recognition
+                      Download Certificate
                     </button>
                   ) : null}
+                  <button
+                    type="button"
+                    onClick={() => setSelected(null)}
+                    className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-black text-rose-700 hover:bg-rose-100"
+                  >
+                    Close
+                  </button>
                 </div>
               </div>
 
-              <AccreditationTimeline request={selected || latestRequest} />
-              <Table2EvaluationSummary request={selected || latestRequest} />
-              {(selected || latestRequest).checklist_answers && Object.keys((selected || latestRequest).checklist_answers).length > 0 ? (
-                <ReadOnlyChecklist request={selected || latestRequest} template={activeTemplate} />
+              <AccreditationTimeline request={selected} />
+              <Table2EvaluationSummary request={selected} />
+              {selected.checklist_answers && Object.keys(selected.checklist_answers).length > 0 ? (
+                <ReadOnlyChecklist request={selected} template={activeTemplate} />
               ) : null}
             </div>
           ) : null}
@@ -855,7 +924,17 @@ function AccreditationHistory({ requests, onOpen, selected, isFocusedRequest = (
                   <td><StatusBadge request={item} /></td>
                   <td>{item.staff_evaluator_name || item.admin_approver_name || 'Pending'}</td>
                   <td className="max-w-[260px] truncate">{item.staff_remarks || item.admin_remarks || item.remarks || 'No remarks'}</td>
-                  <td><button type="button" onClick={() => onOpen(item)} className="lgu-button-secondary px-3 py-2 text-xs">View</button></td>
+                  <td>
+                    <button
+                      type="button"
+                      onClick={() => onOpen(item)}
+                      className={selected?.id === item.id
+                        ? 'rounded-lg border border-[#0f4b94] bg-[#0f4b94] px-3 py-2 text-xs font-black text-white hover:bg-[#0b3b76]'
+                        : 'lgu-button-secondary px-3 py-2 text-xs'}
+                    >
+                      {selected?.id === item.id ? 'Close' : 'View'}
+                    </button>
+                  </td>
                 </tr>
               ))}
             </tbody>

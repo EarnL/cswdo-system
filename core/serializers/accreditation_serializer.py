@@ -117,6 +117,37 @@ class AccreditationRequestSerializer(serializers.ModelSerializer):
             return ''
         return self._computed_scores(obj)['recognition_level_short']
 
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        cdc = getattr(instance, 'cdc', None)
+        if cdc:
+            existing = dict(data.get('header_answers') or {})
+            brgy_name = cdc.barangay.name if getattr(cdc, 'barangay', None) else ''
+            cdw_user = getattr(cdc, 'assigned_cdw', None) or getattr(instance, 'requested_by', None)
+            cdw_full = f'{cdw_user.first_name} {cdw_user.last_name}'.strip() if cdw_user else ''
+            cdw_label = cdw_full or getattr(cdc, 'contact_person', '') or (cdw_user.username if cdw_user else '')
+            address_parts = [p for p in [cdc.address, f'Barangay {brgy_name}' if brgy_name and brgy_name.lower() not in (cdc.address or '').lower() else '', 'Lucena City' if 'lucena' not in (cdc.address or '').lower() else ''] if p]
+            prior_requests = AccreditationRequest.objects.filter(cdc=cdc).exclude(pk=instance.pk).exists()
+            app_status = 'Renewal' if cdc.is_accredited else ('Re-application' if prior_requests else 'New application')
+            defaults = {
+                'application_status': app_status,
+                'source_of_funds': ['Local Government Unit (LGU)'],
+                'cdc_lc_name': cdc.name or '',
+                'address': ', '.join(address_parts),
+                'date_established': cdc.establishment_date.isoformat() if getattr(cdc, 'establishment_date', None) else '',
+                'cdt_cdw_name_age': cdw_label,
+                'cmswdo_focal_person': 'Elena Reyes — CSWDO Head / ECCD Focal Person',
+                'telephone_mobile_fax': cdc.contact_number or (getattr(cdw_user, 'phone_number', '') if cdw_user else '') or '',
+                'email_address': cdc.email or (getattr(cdw_user, 'email', '') if cdw_user else '') or '',
+                'registration_license_no': cdc.license_number or 'Pending Issuance',
+            }
+            for key, val in defaults.items():
+                cur = existing.get(key)
+                if cur is None or cur == '' or cur == []:
+                    existing[key] = val
+            data['header_answers'] = existing
+        return data
+
     class Meta:
         model = AccreditationRequest
         fields = '__all__'

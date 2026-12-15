@@ -84,15 +84,16 @@ class NotificationService:
     @classmethod
     def notify_cdc_registration_submitted(cls, registration) -> None:
         User = get_user_model()
-        for user in User.objects.filter(role='staff', is_active=True):
+        for user in User.objects.filter(role__in=['staff', 'admin'], is_active=True):
+            link = '/admin/cdc-registrations' if user.role == 'admin' else '/staff/cdc-registrations'
             cls.upsert_notification(
                 user,
-                f'cdc_registration_{registration.id}_staff_review',
+                f'cdc_registration_{registration.id}_{user.role}_review',
                 'New Barangay CDC Registration',
-                f'{registration.cdc_name} ({registration.barangay.name}) was submitted by the Barangay for verification.',
+                f'{registration.cdc_name} ({registration.barangay.name}) was submitted by the Barangay for verification and approval.',
                 'high',
                 'accreditation',
-                '/staff/cdc-registrations',
+                link,
             )
 
     @classmethod
@@ -210,6 +211,8 @@ class NotificationService:
         ).exclude(
             source_key__startswith='accreditation_request_'
         ).exclude(
+            source_key__startswith='cdc_registration_'
+        ).exclude(
             source_key__startswith='population_request_'
         ).exclude(
             source_key__startswith='population_basis_'
@@ -325,6 +328,27 @@ class NotificationService:
     @classmethod
     def _get_cswdo_notifications(cls, user) -> List[Dict[str, Any]]:
         notifications = []
+        from core.models import CDCRegistrationRequest
+
+        pending_regs = CDCRegistrationRequest.objects.select_related('barangay').filter(
+            status__in=['pending', 'staff_verified'] if user.role == 'admin' else ['pending']
+        )
+        for reg in pending_regs[:10]:
+            brgy_name = reg.barangay.name if reg.barangay else 'Barangay'
+            if reg.status == 'staff_verified' and user.role == 'admin':
+                title = 'CDC Registration Ready for Approval'
+                msg = f'{reg.cdc_name} ({brgy_name}) passed staff verification and awaits Admin approval.'
+            else:
+                title = 'Pending Barangay CDC Registration'
+                msg = f'{reg.cdc_name} ({brgy_name}) was submitted for CDC registration review.'
+            notifications.append(cls._build_notification(
+                f'cdc_reg_queue_{reg.id}_{user.role}',
+                title,
+                msg,
+                'high',
+                'accreditation',
+                '/admin/cdc-registrations' if user.role == 'admin' else '/staff/cdc-registrations',
+            ))
 
         if user.role == 'staff':
             report_queue = Report.objects.filter(status__in=['submitted', 'under_review']).count()

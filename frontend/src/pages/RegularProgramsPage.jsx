@@ -1055,18 +1055,6 @@ function RegularProgramsPage() {
                   />
                 </div>
                 <div>
-                  <label className="mb-2 block text-sm font-semibold text-slate-700">Budget Allocation</label>
-                  <input
-                    type="number"
-                    min="0"
-                    step="0.01"
-                    name="budget_allocation"
-                    value={feedingForm.budget_allocation}
-                    onChange={handleFeedingFormChange}
-                    className="w-full rounded-2xl border border-slate-300 px-4 py-3 outline-none transition focus:border-sky-500"
-                  />
-                </div>
-                <div>
                   <label className="mb-2 block text-sm font-semibold text-slate-700">Target Beneficiaries</label>
                   <input
                     type="number"
@@ -1358,10 +1346,30 @@ function RegularProgramsPage() {
                           className="w-full rounded-2xl border border-slate-300 px-4 py-3 outline-none transition focus:border-sky-500"
                         >
                           <option value="completed">Completed</option>
+                          <option value="cancelled">Cancelled (No Feeding Today)</option>
                           <option value="missed">Missed</option>
-                          <option value="cancelled">Cancelled</option>
                         </select>
                       </div>
+                      {(dayRecordForm.status === 'cancelled' || dayRecordForm.status === 'missed') ? (
+                        <div className="md:col-span-2 rounded-xl border border-amber-200 bg-amber-50 p-3.5 text-xs text-amber-950">
+                          <p className="font-black">No Feeding Today — Make-Up Day Preserved</p>
+                          <p className="mt-1 text-amber-900">
+                            Cancelled or missed days do <strong>not</strong> count toward your 120 completed feeding days. Record a make-up feeding day on the next available school day so children still receive the full cycle.
+                          </p>
+                          <div className="mt-2 flex flex-wrap gap-1.5">
+                            {['Class suspension / inclement weather', 'Local or national holiday', 'Food supply delivery delay', 'Barangay event / facility use'].map((reason) => (
+                              <button
+                                key={reason}
+                                type="button"
+                                onClick={() => setDayRecordForm((prev) => ({ ...prev, notes: reason, beneficiaries_served: '0', attendance_count: '0' }))}
+                                className="rounded-lg border border-amber-300 bg-white px-2.5 py-1 text-[11px] font-bold text-amber-900 hover:bg-amber-100"
+                              >
+                                {reason}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      ) : null}
                       <div>
                         <label className="mb-2 block text-sm font-semibold text-slate-700">Beneficiaries Served</label>
                         <input
@@ -1744,16 +1752,6 @@ function RegularProgramsPage() {
                   </select>
                 </div>
                 <div>
-                  <label className="mb-2 block text-sm font-semibold text-slate-700">Name / Position</label>
-                  <input
-                    name="conducted_by_name"
-                    value={healthCheckData.conducted_by_name}
-                    onChange={handleHealthCheckChange}
-                    placeholder="Optional"
-                    className="w-full rounded-lg border border-slate-300 px-4 py-3 text-sm font-semibold outline-none transition focus:border-sky-500"
-                  />
-                </div>
-                <div>
                   <label className="mb-2 block text-sm font-semibold text-slate-700">Nutrition Status</label>
                   <select
                     name="nutritional_status"
@@ -2075,7 +2073,6 @@ function ProgramReviewModal({
         ['CDC', selectedCdc?.name || 'Not selected'],
         ['Start Date', feedingForm.start_date || 'Not set'],
         ['Target Beneficiaries', feedingForm.target_beneficiaries || 0],
-        ['Budget', feedingForm.budget_allocation || 0],
         ['Schedule', scheduleLabels[feedingForm.schedule_type] || feedingForm.schedule_type],
       ],
       confirm: 'Create Program',

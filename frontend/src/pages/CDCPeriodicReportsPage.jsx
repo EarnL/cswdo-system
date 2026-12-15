@@ -567,8 +567,21 @@ function CDCReportsPage() {
                     </div>
                     <p className="mt-3 text-sm text-slate-600">{report.summary}</p>
                     <div className="mt-3 flex flex-wrap gap-2">
-                      {report.attachment_url ? <a href={report.attachment_url} target="_blank" rel="noreferrer" className="rounded-lg bg-blue-50 px-3 py-2 text-xs font-black text-blue-700">Open HTML</a> : null}
-                      {report.pdf_attachment_url ? <a href={report.pdf_attachment_url} target="_blank" rel="noreferrer" className="rounded-lg bg-rose-50 px-3 py-2 text-xs font-black text-rose-700">Open PDF</a> : null}
+                      {report.pdf_attachment_url ? <a href={report.pdf_attachment_url} target="_blank" rel="noreferrer" className="rounded-lg bg-rose-50 px-3 py-2 text-xs font-black text-rose-700 hover:bg-rose-100">Download PDF</a> : null}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (report.pdf_attachment_url) {
+                            const win = window.open(report.pdf_attachment_url, '_blank', 'noopener,noreferrer');
+                            win?.addEventListener?.('load', () => { try { win.print(); } catch { /* ignore */ } });
+                          } else {
+                            window.print();
+                          }
+                        }}
+                        className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-black text-slate-700 hover:bg-slate-50"
+                      >
+                        Print
+                      </button>
                       {report.id ? (
                         <Link to={role === 'cdw' ? `/cdw/reports/submissions/${report.id}` : `${basePath}/reports/cdc/${report.cdc}/forms/${report.id}`}  className="rounded-lg bg-slate-950 px-3 py-2 text-xs font-black text-white">
                           View Report

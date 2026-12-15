@@ -279,44 +279,40 @@ function ReportCardsPanel({
             </div>
 
             <div className="rounded-3xl border border-slate-200 bg-white p-4">
-              <p className="text-xs uppercase tracking-[0.2em] text-slate-500">Attached Files</p>
-              {activeReport.attachment_url || activeReport.pdf_attachment_url ? (
-                <div className="mt-3 space-y-3">
-                  {activeReport.pdf_attachment_url ? (
-                    <div className="flex flex-wrap items-center gap-3">
-                      <span className="rounded-full bg-rose-50 px-3 py-1 text-xs font-semibold text-rose-700">
-                        {activeReport.pdf_attachment_name || 'Generated PDF'}
-                      </span>
-                      <a
-                        href={activeReport.pdf_attachment_url}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="rounded-full bg-rose-600 px-4 py-2 text-xs font-semibold text-white hover:bg-rose-700"
-                      >
-                        Open PDF
-                      </a>
-                    </div>
-                  ) : null}
-
-                  {activeReport.attachment_url ? (
-                    <div className="flex flex-wrap items-center gap-3">
-                      <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-700">
-                        {activeReport.attachment_name || 'Generated HTML'}
-                      </span>
-                      <a
-                        href={activeReport.attachment_url}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="rounded-full bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700"
-                      >
-                        Open HTML
-                      </a>
-                    </div>
-                  ) : null}
-                </div>
-              ) : (
-                <p className="mt-3 text-sm text-slate-500">No file was attached to this submission.</p>
-              )}
+              <p className="text-xs uppercase tracking-[0.2em] text-slate-500">Report File &amp; Print</p>
+              <div className="mt-3 flex flex-wrap items-center gap-2.5">
+                {activeReport.pdf_attachment_url ? (
+                  <>
+                    <span className="rounded-full bg-rose-50 px-3 py-1 text-xs font-semibold text-rose-700">
+                      {activeReport.pdf_attachment_name || 'Generated PDF'}
+                    </span>
+                    <a
+                      href={activeReport.pdf_attachment_url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="rounded-full bg-rose-600 px-4 py-2 text-xs font-semibold text-white hover:bg-rose-700"
+                    >
+                      Download PDF
+                    </a>
+                  </>
+                ) : (
+                  <p className="text-sm text-slate-500">No PDF file was attached to this submission.</p>
+                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (activeReport.pdf_attachment_url) {
+                      const win = window.open(activeReport.pdf_attachment_url, '_blank', 'noopener,noreferrer');
+                      win?.addEventListener?.('load', () => { try { win.print(); } catch { /* ignore */ } });
+                    } else {
+                      window.print();
+                    }
+                  }}
+                  className="rounded-full border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                >
+                  Print Report
+                </button>
+              </div>
             </div>
 
             <div className="rounded-3xl border border-slate-200 bg-white p-4">

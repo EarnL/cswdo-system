@@ -414,3 +414,56 @@ class AccreditationRequestViewSet(viewsets.ModelViewSet):
         ActivityLogService.log(request.user, f'accreditation_{decision}', f'Accreditation {decision} for {cdc.name}', 'accreditation_request', item.id)
         transaction.on_commit(lambda: NotificationService.notify_accreditation_decided(item), robust=True)
         return Response(self.get_serializer(item).data)
+
+    @action(detail=True, methods=['get'], url_path='checklist-pdf')
+    def checklist_pdf(self, request, pk=None):
+        item = self.get_object()
+        checklist = item.checklist_snapshot or get_accreditation_checklist()
+        answers = item.checklist_answers or {}
+        scores = compute_checklist_scores(answers, checklist, item.passing_percentage or 75)
+        cdc = item.cdc
+        brgy_name = cdc.barangay.name if cdc and cdc.barangay else 'Lucena City'
+
+        all_lines = [
+            'CITY GOVERNMENT OF LUCENA',
+            'City Social Welfare and Development Office (CSWDO)',
+            'OFFICIAL ECCD RECOGNITION ASSESSMENT CHECKLIST',
+            '',
+            f'Request No.: REQ-{item.id:04d}   |   Status: {item.get_status_display()}',
+            f'Center: {cdc.name if cdc else ""}   |   Barangay: {brgy_name}',
+            f'Address: {cdc.address if cdc else ""}',
+            f'Score: {scores["total_score"]} / {scores["max_score"]} ({scores["percentage"]}%)   |   Result: {scores["eligibility_result"]}',
+            f'License / Reg. No.: {(cdc.license_number if cdc else "") or "Pending"}   |   Valid Until: {cdc.license_expiry_date.isoformat() if cdc and cdc.license_expiry_date else "Pending"}',
+            '--------------------------------------------------------------------------------',
+        ]
+        for idx, section in enumerate(checklist.get('sections', []), start=1):
+            area_res = next((a for a in scores['area_results'] if a['id'] == section['id']), None)
+            score_str = f"{area_res['score']}/{area_res['max_score']} ({area_res['percentage']}%)" if area_res else ''
+            all_lines.append('')
+            all_lines.append(f'AREA {idx}: {section.get("title", "")}  [{score_str}]')
+            for ind in section.get('items', []):
+                ans = answers.get(ind['id']) or {}
+                comp = ans.get('compliance', '')
+                mark = '[YES - 1 pt]' if comp == 'yes' else '[NO  - 0 pt]' if comp == 'no' else '[UNRATED]'
+                label = str(ind.get('label', '')).replace('\n', ' ').strip()
+                if len(label) > 82:
+                    label = label[:79] + '...'
+                all_lines.append(f'  {ind.get("number", "")}. {mark} {label}')
+                rem = str(ans.get('remarks', '')).strip()
+                if rem:
+                    all_lines.append(f'       Remarks: {rem[:85]}')
+
+        if item.staff_remarks or item.admin_remarks:
+            all_lines.append('')
+            all_lines.append('--------------------------------------------------------------------------------')
+            if item.staff_remarks:
+                all_lines.append(f'Staff Evaluator Remarks: {item.staff_remarks[:100]}')
+            if item.admin_remarks:
+                all_lines.append(f'Admin Decision Remarks: {item.admin_remarks[:100]}')
+
+        # Split into clean 46-line PDF pages
+        pages = [all_lines[i:i + 46] for i in range(0, len(all_lines), 46)] or [all_lines]
+        pdf_bytes = ReportFileService._build_pdf_from_pages(pages)
+        response = HttpResponse(pdf_bytes, content_type='application/pdf')
+        response['Content-Disposition'] = f'attachment; filename="ECCD_Assessment_Checklist_REQ-{item.id:04d}.pdf"'
+        return response

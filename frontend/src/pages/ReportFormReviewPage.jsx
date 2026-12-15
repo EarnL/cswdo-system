@@ -172,8 +172,8 @@ function ReportFormReviewPage() {
           <div className="flex flex-wrap items-center gap-2">
             {cdcId && <Link to={`${baseReportsPath}/cdc/${cdcId}`} className="text-sm font-semibold text-[#0f4b94]">CDC Report History</Link>}
             <span className={`rounded-full border px-3 py-1 text-xs font-black ${status.tone}`}>{status.label}</span>
-            {report.attachment_url ? <a href={report.attachment_url} target="_blank" rel="noreferrer" className="rounded-xl border border-slate-300 px-3 py-2 text-xs font-black text-slate-700 hover:bg-slate-50">Open HTML</a> : null}
-            {report.pdf_attachment_url ? <a href={report.pdf_attachment_url} target="_blank" rel="noreferrer" className="rounded-xl border border-slate-300 px-3 py-2 text-xs font-black text-slate-700 hover:bg-slate-50">Download PDF</a> : null}
+            {report.pdf_attachment_url ? <a href={report.pdf_attachment_url} target="_blank" rel="noreferrer" className="rounded-xl bg-[#0f4b94] px-3 py-2 text-xs font-black text-white hover:bg-[#0b3b76]">Download PDF</a> : null}
+            <button type="button" onClick={() => window.print()} className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-black text-slate-700 hover:bg-slate-50">Print Report</button>
           </div>
         </div>
       </div>
@@ -243,16 +243,14 @@ function ReportFormReviewPage() {
             <p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-slate-700">{report.summary || 'No additional summary was provided.'}</p>
           </div>
           <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4">
-            <p className="text-[11px] font-black uppercase tracking-wide text-slate-500">Attached Files</p>
+            <p className="text-[11px] font-black uppercase tracking-wide text-slate-500">Report PDF &amp; Print</p>
             <div className="mt-3 flex flex-wrap gap-2">
               {report.pdf_attachment_url ? (
-                <a href={report.pdf_attachment_url} target="_blank" rel="noreferrer" className="lgu-button-primary px-3 py-2 text-xs">Open PDF</a>
+                <a href={report.pdf_attachment_url} target="_blank" rel="noreferrer" className="lgu-button-primary px-3 py-2 text-xs">Download PDF</a>
               ) : null}
-              {report.attachment_url ? (
-                <a href={report.attachment_url} target="_blank" rel="noreferrer" className="lgu-button-secondary px-3 py-2 text-xs">Open HTML</a>
-              ) : null}
-              {!report.pdf_attachment_url && !report.attachment_url ? (
-                <p className="text-sm font-semibold text-slate-500">No attached file was generated.</p>
+              <button type="button" onClick={() => window.print()} className="lgu-button-secondary px-3 py-2 text-xs">Print Report</button>
+              {!report.pdf_attachment_url ? (
+                <p className="w-full text-xs font-semibold text-slate-500">Use Print Report to print or save this record as PDF.</p>
               ) : null}
             </div>
           </div>
