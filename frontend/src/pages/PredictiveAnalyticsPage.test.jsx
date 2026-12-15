@@ -96,8 +96,8 @@ test('renders consistent multi-year chart series without duplicate 2026-only bar
   expect(demandCharts).toHaveLength(2);
   const unitDatasets = JSON.parse(demandCharts[1].textContent);
   expect(unitDatasets.map((d) => d.label)).toEqual([
-    'Projected 30-Slot Units Needed',
-    'Existing 30-Slot Capacity Units (Baseline)',
+    'Classrooms Needed (30 Slots Each)',
+    'Existing Classrooms (Baseline)',
   ]);
   expect(unitDatasets.every((d) => d.data.length === 5 && d.data.every((v) => v != null))).toBe(true);
 });

@@ -230,8 +230,23 @@ function PredictiveAnalyticsPage() {
     : (series.total_capacity || []).map(value => value == null ? null : Math.round(value));
 
   const existingUnitsValues = activeBarangayRow
-    ? labels.map(() => (brgyCapacity == null ? null : Number((brgyCapacity / 30).toFixed(1))))
-    : (series.existing_capacity_units || []).map(value => value == null ? null : Number(value));
+    ? labels.map(() => (brgyCapacity == null ? null : Math.round(brgyCapacity / 30)))
+    : (series.existing_capacity_units || []).map(value => value == null ? null : Math.round(Number(value)));
+
+  const scopeCdcs = activeBarangayRow ? activeBarangayCdcs : allForecasts;
+  const overloadedCdcs = scopeCdcs.filter(
+    (c) => c.risk_level === 'high' || Number(c.additional_slots_needed || 0) > 0 || Number(c.projected_capacity_gap || 0) > 0,
+  );
+  const capacityFocusCdcs = overloadedCdcs.length ? overloadedCdcs : scopeCdcs;
+  const hasCapacityFocusBasis = capacityFocusCdcs.length > 0 && capacityFocusCdcs.every((c) => c.effective_capacity != null);
+  const overloadedEnrollmentValues = hasCapacityFocusBasis
+    ? labels.map((_, i) => Math.round(capacityFocusCdcs.reduce((sum, c) => sum + Number(c.forecast_points?.[i]?.projected_enrollment || 0), 0)))
+    : capacityGapValues;
+  const overloadedCapacityBaseline = hasCapacityFocusBasis
+    ? labels.map(() => Math.round(capacityFocusCdcs.reduce((sum, c) => sum + Number(c.effective_capacity || 0), 0)))
+    : [];
+  const finalShortageCount = capacityGapValues.length ? (capacityGapValues[capacityGapValues.length - 1] ?? 0) : 0;
+  const scopeTotalSlots = totalCapacityValues.find((v) => v != null);
 
   const hasCapacitySeries = totalCapacityValues.some((v) => v != null);
   const hasExistingUnitsSeries = existingUnitsValues.some((v) => v != null);
@@ -264,17 +279,41 @@ function PredictiveAnalyticsPage() {
       : []),
   ];
 
-  // Tab 2: Dedicated Line Forecast for Over-Capacity Shortage (own Y-axis so small shortages stay visible)
-  const capacityGapDatasets = [
-    {
-      label: 'Projected Capacity Shortage (Extra Slots Needed)',
-      data: capacityGapValues,
-      colors: chartColors.shortage,
-      fill: true,
-      borderDash: [6, 4],
-      highlightBaseline: true,
-    },
-  ];
+  // Tab 2: Double-Line Capacity Pressure Forecast (Projected Enrollment vs. Existing Capacity on Overloaded CDCs)
+  const capacityGapDatasets = hasCapacityFocusBasis
+    ? [
+      {
+        label: overloadedCdcs.length
+          ? `Projected Enrollment (${overloadedCdcs.length} Overloaded CDC${overloadedCdcs.length === 1 ? '' : 's'})`
+          : `Projected Enrollment (${scopeLabel})`,
+        data: overloadedEnrollmentValues,
+        colors: chartColors.shortage,
+        fill: true,
+        borderDash: [6, 4],
+        highlightBaseline: true,
+      },
+      {
+        label: overloadedCdcs.length
+          ? `Existing Capacity (${overloadedCdcs.length} Overloaded CDC${overloadedCdcs.length === 1 ? '' : 's'})`
+          : `Existing Capacity (${scopeLabel})`,
+        data: overloadedCapacityBaseline,
+        colors: chartColors.capacity,
+        fill: false,
+        borderDash: [4, 4],
+        pointRadius: 0,
+        borderWidth: 2,
+      },
+    ]
+    : [
+      {
+        label: 'Projected Capacity Shortage (Extra Slots Needed)',
+        data: capacityGapValues,
+        colors: chartColors.shortage,
+        fill: true,
+        borderDash: [6, 4],
+        highlightBaseline: true,
+      },
+    ];
 
   // Tab 3A: Stacked Composition Bar (Projected Enrollment + Unenrolled Coverage Gap = Total Eligible Children)
   const unenrolledDatasets = [
@@ -290,10 +329,10 @@ function PredictiveAnalyticsPage() {
     },
   ];
 
-  // Tab 3B: Multi-Line Forecast (Projected 30-Slot Units Needed vs. Existing 30-Slot Capacity Units)
+  // Tab 3B: Multi-Line Forecast (Whole 30-Slot Classrooms Needed vs. Existing Classrooms)
   const demandDatasets = [
     {
-      label: 'Projected 30-Slot Units Needed',
+      label: 'Classrooms Needed (30 Slots Each)',
       data: requiredCdcValues,
       colors: chartColors.demandUnits,
       fill: true,
@@ -302,7 +341,7 @@ function PredictiveAnalyticsPage() {
     },
     ...(hasExistingUnitsSeries
       ? [{
-        label: 'Existing 30-Slot Capacity Units (Baseline)',
+        label: 'Existing Classrooms (Baseline)',
         data: existingUnitsValues,
         colors: chartColors.capacity,
         fill: false,
@@ -464,19 +503,21 @@ function PredictiveAnalyticsPage() {
             </div>}
             {chartTab === 'capacity' && <div className="xl:col-span-2">
             <ChartPanel
-              title="Projected Capacity Shortage (Extra Slots Needed)"
-              kicker="Over-capacity pressure trend"
-              subtitle="Total projected children exceeding recorded capacity at overloaded centers (plotted on its own axis so early shortages stay visible)."
-              badge={scenarioBadge}
+              title={overloadedCdcs.length ? `Overloaded CDCs: Projected Enrollment vs. Existing Capacity — ${scopeLabel}` : `Capacity Pressure Forecast — ${scopeLabel}`}
+              kicker="Over-capacity pressure trend (double-line basis)"
+              subtitle={hasCapacityFocusBasis
+                ? `Compares rising projected enrollment (Red) directly against existing slot capacity (Green) across ${overloadedCdcs.length || capacityFocusCdcs.length} center(s) — showing +${formatNumber(finalShortageCount)} extra slots needed by ${labels[labels.length - 1] || 'final year'}.`
+                : 'Total projected children exceeding recorded capacity at overloaded centers.'}
+              badge={finalShortageCount > 0 ? `+${formatNumber(finalShortageCount)} Extra Slots Needed` : scenarioBadge}
               icon="gap"
               tone="rose"
             >
               <PredictionChart
                 premium
                 chartType="line"
-                yAxisLabel="Extra Slots Needed"
+                yAxisLabel={hasCapacityFocusBasis ? 'Children / Slots' : 'Extra Slots Needed'}
                 labels={axisLabels}
-                values={capacityGapValues}
+                values={overloadedEnrollmentValues}
                 datasets={capacityGapDatasets}
                 label="Projected Capacity Shortage"
                 insight={{
@@ -518,24 +559,26 @@ function PredictiveAnalyticsPage() {
               />
             </ChartPanel>
             <ChartPanel
-              title="30-Slot Planning Units Needed vs. Existing Capacity"
-              kicker="Center demand trend"
-              subtitle="Compares total 30-slot planning units needed for projected eligible population against existing 30-slot CDC capacity."
+              title="30-Slot Classrooms Needed vs. Existing Classrooms"
+              kicker="Classroom demand trend (whole numbers)"
+              subtitle={scopeTotalSlots != null
+                ? `Compares whole 30-slot classrooms needed for projected eligible children against existing capacity (${formatNumber(scopeTotalSlots)} total slots ≈ ${existingUnitsValues[0] ?? 0} classrooms).`
+                : 'Compares whole 30-slot classrooms needed for projected eligible children against existing CDC classrooms.'}
               icon="building"
               tone="indigo"
             >
               <PredictionChart
                 premium
                 chartType="line"
-                yAxisLabel="30-Slot Units"
+                yAxisLabel="30-Slot Classrooms"
                 labels={axisLabels}
                 values={requiredCdcValues}
                 datasets={demandDatasets}
-                label="Projected 30-Slot Units Needed"
+                label="Classrooms Needed (30 Slots Each)"
                 insight={{
-                  title: '30-Slot Planning Units Needed vs. Existing Capacity',
-                  meaning: 'Potential eligible-child population expressed in 30-slot planning units compared against current 30-slot capacity.',
-                  methodology: 'Projected eligible population divided by 30 (rounded up) compared with total recorded CDC capacity divided by 30.',
+                  title: '30-Slot Classrooms Needed vs. Existing Classrooms',
+                  meaning: 'Shows how many 30-slot classrooms/sessions are needed for all eligible children compared against existing classrooms (rounded to whole numbers).',
+                  methodology: 'Projected eligible population divided by 30 (rounded up) compared with total recorded CDC capacity divided by 30 (rounded to whole classrooms).',
                   period: forecastPeriod,
                   factors: ['Projected eligible population', '30 slots per planning unit', 'Existing effective CDC capacity'],
                   actions: ['Use this as an early capacity planning signal.', 'Compare required 30-slot units with existing capacity units.', 'Review whether demand can be met through added sessions before considering new centers.'],
