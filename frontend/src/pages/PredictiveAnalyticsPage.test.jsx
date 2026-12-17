@@ -86,7 +86,7 @@ test('renders consistent multi-year chart series without duplicate 2026-only bar
   await screen.findByText('Enrolled Children vs. Available Daycare Slots');
   const enrollmentDatasets = JSON.parse(screen.getByTestId('forecast-chart').textContent);
   expect(enrollmentDatasets.map((d) => d.label)).toEqual([
-    'Expected Enrolled',
+    'Forecast',
     'Available Daycare Slots',
   ]);
   expect(enrollmentDatasets.every((d) => d.data.length === 5 && d.data.every((v) => v != null))).toBe(true);

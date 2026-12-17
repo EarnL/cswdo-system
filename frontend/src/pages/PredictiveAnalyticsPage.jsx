@@ -170,7 +170,7 @@ function PredictiveAnalyticsPage() {
     ? `${series.labels[0]} to ${series.labels[series.labels.length - 1]}`
     : `${forecast?.forecast_horizon_years || 4} forecast years`;
   const labels = series.labels || [];
-  const axisLabels = labels.map((yearLabel, index) => (index === 0 ? `${yearLabel} (Current)` : `${yearLabel} (Proj.)`));
+  const axisLabels = labels.map((yearLabel) => `${yearLabel}`);
   const barangayOptions = [...(forecast?.barangay_forecasts || [])]
     .sort((a, b) => String(a.barangay || '').localeCompare(String(b.barangay || '')));
   const activeBarangayRow = selectedBarangay === 'all'
@@ -269,7 +269,7 @@ function PredictiveAnalyticsPage() {
 
   const hasHistoricalSeries = rawHistLabels.length > 0 && rawHistValues.some((v) => v != null);
   const fullAxisLabels = hasHistoricalSeries
-    ? [...rawHistLabels.map((y) => `${y} (Actual)`), ...axisLabels]
+    ? [...rawHistLabels, ...axisLabels]
     : axisLabels;
 
   const histPad = hasHistoricalSeries ? rawHistLabels.map(() => null) : [];
@@ -290,7 +290,7 @@ function PredictiveAnalyticsPage() {
     : [];
   const hasHistCapacity = hasCapacityFocusBasis && rawHistOverloaded.some((v) => v != null);
   const capacityAxisLabels = hasHistCapacity
-    ? [...rawHistLabels.map((y) => `${y} (Actual)`), ...axisLabels]
+    ? [...rawHistLabels, ...axisLabels]
     : axisLabels;
   const fullOverloadedCapBaseline = hasHistCapacity
     ? [...rawHistLabels.map(() => overloadedCapacityBaseline[0] ?? null), ...overloadedCapacityBaseline]
@@ -310,7 +310,7 @@ function PredictiveAnalyticsPage() {
     : [];
   const hasHistDemand = rawHistLabels.length > 0 && rawHistUnenrolled.some((v) => v != null);
   const demandAxisLabels = hasHistDemand
-    ? [...rawHistLabels.map((y) => `${y} (Actual)`), ...axisLabels]
+    ? [...rawHistLabels, ...axisLabels]
     : axisLabels;
 
   const rawHistReqClassrooms = rawHistLabels.length > 0
@@ -323,7 +323,7 @@ function PredictiveAnalyticsPage() {
     : [];
   const hasHistClassrooms = rawHistLabels.length > 0 && rawHistReqClassrooms.some((v) => v != null);
   const classroomsAxisLabels = hasHistClassrooms
-    ? [...rawHistLabels.map((y) => `${y} (Actual)`), ...axisLabels]
+    ? [...rawHistLabels, ...axisLabels]
     : axisLabels;
   const fullExistingUnitsValues = hasHistClassrooms
     ? [...rawHistLabels.map(() => existingUnitsValues[0] ?? null), ...existingUnitsValues]
@@ -334,11 +334,11 @@ function PredictiveAnalyticsPage() {
     : allForecasts.reduce((sum, c) => sum + Number(c.annual_change_children || 0), 0);
   const scopeMae = summary.validation?.mean_absolute_error_children;
 
-  // Tab 1: Solid Actual Enrolled (2023-2026) -> Dashed Expected Enrolled (2026-2030) vs. Available Slots
+  // Tab 1: Solid Past Records (2023-2026) -> Dashed Forecast (2026-2030) vs. Available Slots
   const enrollmentDatasets = hasHistoricalSeries
     ? [
       {
-        label: `Actual Enrolled (${rawHistLabels[0]}–${labels[0] || 'Current'})`,
+        label: `Past Records (${rawHistLabels[0]}–${labels[0] || 'Now'})`,
         data: [...rawHistValues, currentAnchor, ...futurePad],
         colors: chartColors.enrollment,
         fill: false,
@@ -346,7 +346,7 @@ function PredictiveAnalyticsPage() {
         borderWidth: 3,
       },
       {
-        label: `Expected Enrolled (${labels[0] || 'Current'}–${labels[labels.length - 1] || ''})`,
+        label: `Forecast (${labels[0] || 'Now'}–${labels[labels.length - 1] || ''})`,
         data: [...histPad, ...enrollmentValues],
         colors: chartColors.enrollment,
         fill: true,
@@ -367,7 +367,7 @@ function PredictiveAnalyticsPage() {
     ]
     : [
       {
-        label: 'Expected Enrolled',
+        label: 'Forecast',
         data: enrollmentValues,
         colors: chartColors.enrollment,
         fill: true,
@@ -387,12 +387,12 @@ function PredictiveAnalyticsPage() {
         : []),
     ];
 
-  // Tab 2: Solid Actual (2023-2026) -> Dashed Expected (2026-2030) vs. Available Slots on Overcrowded Centers
+  // Tab 2: Solid Past Records (2023-2026) -> Dashed Forecast (2026-2030) vs. Available Slots on Overcrowded Centers
   const capacityGapDatasets = hasCapacityFocusBasis
     ? (hasHistCapacity
       ? [
         {
-          label: `Actual Enrolled (${rawHistLabels[0]}–${labels[0] || 'Current'})`,
+          label: `Past Records (${rawHistLabels[0]}–${labels[0] || 'Now'})`,
           data: [...rawHistOverloaded, overloadedEnrollmentValues[0] ?? null, ...futurePad],
           colors: chartColors.shortage,
           fill: false,
@@ -401,8 +401,8 @@ function PredictiveAnalyticsPage() {
         },
         {
           label: overloadedCdcs.length
-            ? `Expected Enrolled (${overloadedCdcs.length} Overcrowded CDC${overloadedCdcs.length === 1 ? '' : 's'})`
-            : `Expected Enrolled (${scopeLabel})`,
+            ? `Forecast (${overloadedCdcs.length} Overcrowded CDC${overloadedCdcs.length === 1 ? '' : 's'})`
+            : `Forecast (${scopeLabel})`,
           data: [...rawHistLabels.map(() => null), ...overloadedEnrollmentValues],
           colors: chartColors.shortage,
           fill: true,
@@ -422,8 +422,8 @@ function PredictiveAnalyticsPage() {
       : [
         {
           label: overloadedCdcs.length
-            ? `Expected Enrolled (${overloadedCdcs.length} Overcrowded CDC${overloadedCdcs.length === 1 ? '' : 's'})`
-            : `Expected Enrolled (${scopeLabel})`,
+            ? `Forecast (${overloadedCdcs.length} Overcrowded CDC${overloadedCdcs.length === 1 ? '' : 's'})`
+            : `Forecast (${scopeLabel})`,
           data: overloadedEnrollmentValues,
           colors: chartColors.shortage,
           fill: true,
@@ -465,11 +465,11 @@ function PredictiveAnalyticsPage() {
     },
   ];
 
-  // Tab 3B: Solid Actual -> Dashed Expected Classrooms Needed (30 Slots Each) vs. Available Classrooms
+  // Tab 3B: Solid Past Records -> Dashed Forecast Classrooms Needed (30 Slots Each) vs. Available Classrooms
   const demandDatasets = hasHistClassrooms
     ? [
       {
-        label: `Actual Classrooms Needed (${rawHistLabels[0]}–${labels[0] || 'Current'})`,
+        label: `Past Records (${rawHistLabels[0]}–${labels[0] || 'Now'})`,
         data: [...rawHistReqClassrooms, requiredCdcValues[0] ?? null, ...futurePad],
         colors: chartColors.demandUnits,
         fill: false,
@@ -477,7 +477,7 @@ function PredictiveAnalyticsPage() {
         borderWidth: 3,
       },
       {
-        label: `Expected Classrooms Needed (${labels[0] || 'Current'}–${labels[labels.length - 1] || ''})`,
+        label: `Forecast (${labels[0] || 'Now'}–${labels[labels.length - 1] || ''})`,
         data: [...rawHistLabels.map(() => null), ...requiredCdcValues],
         colors: chartColors.demandUnits,
         fill: true,
@@ -653,7 +653,7 @@ function PredictiveAnalyticsPage() {
               title={activeBarangayRow ? `Enrolled Children vs. Available Slots — ${scopeLabel}` : 'Enrolled Children vs. Available Daycare Slots'}
               kicker={hasHistoricalSeries ? 'Past Records (2023–2026) + 4-Year Outlook' : 'Multi-Year Enrollment Outlook'}
               subtitle={hasHistoricalSeries
-                ? `Solid line = actual past records (${rawHistLabels[0]}–${labels[0]}). Dashed line = future estimate (${labels[0]}–${labels[labels.length - 1]}).`
+                ? `Solid line = past records (${rawHistLabels[0]}–${labels[0]}). Dashed line = forecast (${labels[0]}–${labels[labels.length - 1]}).`
                 : `Expected enrolled children compared with available daycare slots for ${scopeLabel}.`}
               badge={scenarioBadge}
               icon="children"
