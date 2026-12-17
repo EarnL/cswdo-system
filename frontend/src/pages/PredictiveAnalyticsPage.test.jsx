@@ -83,11 +83,11 @@ test('renders consistent multi-year chart series without duplicate 2026-only bar
     barangay_forecasts: [],
   } });
   render(<PredictiveAnalyticsPage />);
-  await screen.findByText('Projected Enrollment vs. Total CDC Capacity');
+  await screen.findByText('Enrolled Children vs. Available Daycare Slots');
   const enrollmentDatasets = JSON.parse(screen.getByTestId('forecast-chart').textContent);
   expect(enrollmentDatasets.map((d) => d.label)).toEqual([
-    'Projected Enrollment',
-    'Total Effective CDC Capacity (Baseline)',
+    'Expected Enrolled',
+    'Available Daycare Slots',
   ]);
   expect(enrollmentDatasets.every((d) => d.data.length === 5 && d.data.every((v) => v != null))).toBe(true);
 
@@ -97,7 +97,7 @@ test('renders consistent multi-year chart series without duplicate 2026-only bar
   const unitDatasets = JSON.parse(demandCharts[1].textContent);
   expect(unitDatasets.map((d) => d.label)).toEqual([
     'Classrooms Needed (30 Slots Each)',
-    'Existing Classrooms (Baseline)',
+    'Available Classrooms',
   ]);
   expect(unitDatasets.every((d) => d.data.length === 5 && d.data.every((v) => v != null))).toBe(true);
 });

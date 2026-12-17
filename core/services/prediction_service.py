@@ -204,18 +204,45 @@ class PredictionService:
             [round(total_capacity / PredictionService.CHILDREN_PER_SESSION, 1)] * 5
             if total_capacity is not None else [None] * 5
         )
-        # Expose up to 3 prior historical actual years (e.g., 2023, 2024, 2025) for transparent chart plotting
+        # Expose up to 3 prior historical actual years (e.g., 2023, 2024, 2025) for ALL charts
         hist_years = [today.year - 3, today.year - 2, today.year - 1]
-        hist_totals = []
+        hist_enrollment = []
+        hist_eligible = []
+        hist_unenrolled = []
+        hist_required_cdcs = []
         for hy in hist_years:
-            yr_vals = []
+            yr_enr = []
             for c in cdcs:
                 match = next((h['value'] for h in (c.get('history') or []) if str(h.get('date', '')).startswith(f'{hy}-')), None)
                 if match is not None:
-                    yr_vals.append(match)
-            hist_totals.append(round(sum(yr_vals), 1) if yr_vals else None)
+                    yr_enr.append(match)
+            enr_total = round(sum(yr_enr), 1) if yr_enr else None
+            hist_enrollment.append(enr_total)
+
+            yr_pop = []
+            yr_gap = []
+            for b in barangays:
+                b_pop = next((h['value'] for h in (b.get('history') or []) if str(h.get('date', '')).startswith(f'{hy}-')), None)
+                if b_pop is not None:
+                    yr_pop.append(b_pop)
+                    b_centers = [c for c in cdcs if c['barangay_id'] == b['barangay_id']]
+                    b_enr = sum(
+                        next((h['value'] for h in (c.get('history') or []) if str(h.get('date', '')).startswith(f'{hy}-')), 0)
+                        for c in b_centers
+                    )
+                    b_cap = complete_sum(c['effective_capacity'] for c in b_centers) if b_centers else 0
+                    if b_cap is not None:
+                        served = min(b_pop, b_enr, b_cap)
+                        yr_gap.append(round(max(0, b_pop - served), 1))
+            pop_total = round(sum(yr_pop), 1) if len(yr_pop) == len(barangays) and yr_pop else (round(sum(yr_pop), 1) if yr_pop else None)
+            hist_eligible.append(pop_total)
+            hist_unenrolled.append(round(sum(yr_gap), 1) if yr_gap else None)
+            hist_required_cdcs.append(ceil(pop_total / 30) if pop_total is not None else None)
         series['historical_labels'] = [str(y) for y in hist_years]
-        series['historical_enrollment'] = hist_totals
+        series['historical_enrollment'] = hist_enrollment
+        series['historical_eligible_children'] = hist_eligible
+        series['historical_unenrolled'] = hist_unenrolled
+        series['historical_required_cdcs'] = hist_required_cdcs
         current_total, final_total = series['enrollment'][0], series['enrollment'][-1]
         validation_rows = [c['validation'] for c in cdcs]
         tested = sum(v['held_out_periods'] for v in validation_rows)
