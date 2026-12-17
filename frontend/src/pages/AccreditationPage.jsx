@@ -151,6 +151,7 @@ function AccreditationPage() {
   const [answers, setAnswers] = useState({});
   const [closingAnswers, setClosingAnswers] = useState({});
   const [staffRemarks, setStaffRemarks] = useState('');
+  const [showStaffTimeline, setShowStaffTimeline] = useState(false);
   const [requestReview, setRequestReview] = useState(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -695,73 +696,46 @@ function AccreditationPage() {
               Back to Review Queue
             </button>
 
-            <div className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
-              <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-                <div>
-                  <p className="lgu-kicker">Accreditation</p>
-                  <h1 className="mt-1 text-2xl font-black text-slate-950">CDC Accreditation Review</h1>
-                  <p className="mt-1 text-sm text-slate-500">Review the CDC request and complete the accreditation checklist.</p>
-                </div>
-                <StatusBadge request={selected} />
-              </div>
-            </div>
-
-            <div className="grid grid-cols-2 gap-3 text-center sm:grid-cols-5">
-              {[
-                ['Pending', stats.pending],
-                ['Evaluating', stats.evaluating],
-                ['Returned', stats.revision],
-                ['Admin', stats.forwarded],
-                ['Approved', stats.approved],
-              ].map(([label, value]) => (
-                <div key={label} className="rounded-lg border border-slate-200 bg-white px-3 py-3 shadow-sm">
-                  <p className="text-2xl font-black text-slate-950">{value}</p>
-                  <p className="text-xs font-bold text-slate-500">{label}</p>
-                </div>
-              ))}
-            </div>
-
             <div className="space-y-4">
               <div className="min-w-0 space-y-4">
-                <div className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
-                  <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
-                    <div>
-                      <h2 className="text-xl font-black text-slate-950">{selected.cdc_name}</h2>
-                      <Link className="mt-2 inline-block font-semibold text-blue-700 underline" to={`/staff/daycare-centers/${selected.cdc}/pre-opening`}>Review pre-opening requirements</Link>
-                      <p className="mt-1 text-sm text-slate-500">{selected.barangay_name} Barangay</p>
+                <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h2 className="text-xl font-black text-slate-950">{selected.cdc_name}</h2>
+                        <StatusBadge request={selected} />
+                      </div>
+                      <p className="mt-1 text-xs font-semibold text-slate-500">
+                        Barangay {selected.barangay_name} · REQ-{String(selected.id).padStart(4, '0')} · Requested by {selected.requested_by_name || selected.cdw_name || 'CDW'} ({formatDateTime(selected.requested_at)})
+                      </p>
                     </div>
-                    <StatusBadge request={selected} />
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setShowStaffTimeline((prev) => !prev)}
+                        className="rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs font-black text-slate-700 hover:bg-slate-50"
+                      >
+                        {showStaffTimeline ? 'Hide Timeline ▲' : 'Timeline ▼'}
+                      </button>
+                      <Link className="rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs font-bold text-[#0f4b94] hover:bg-sky-50" to={`/staff/daycare-centers/${selected.cdc}/pre-opening`}>
+                        Pre-Opening Page
+                      </Link>
+                      {selected.status === 'pending_review' ? (
+                        <button type="button" onClick={() => startEvaluation(selected)} disabled={saving} className="rounded-xl bg-[#0f4b94] px-3.5 py-1.5 text-xs font-black text-white hover:bg-[#0b3b76] disabled:opacity-50">Start Evaluation</button>
+                      ) : null}
+                    </div>
                   </div>
-                  <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                    <div className="rounded-lg bg-slate-50 p-3">
-                      <p className="text-xs font-black uppercase text-slate-500">Requested By</p>
-                      <p className="mt-1 text-sm font-bold text-slate-900">{selected.requested_by_name || selected.cdw_name || 'Not recorded'}</p>
+                  {showStaffTimeline ? (
+                    <div className="mt-4 border-t border-slate-100 pt-4">
+                      <AccreditationTimeline request={selected} />
                     </div>
-                    <div className="rounded-lg bg-slate-50 p-3">
-                      <p className="text-xs font-black uppercase text-slate-500">Requested Date</p>
-                      <p className="mt-1 text-sm font-bold text-slate-900">{formatDateTime(selected.requested_at)}</p>
-                    </div>
-                    <div className="rounded-lg bg-slate-50 p-3">
-                      <p className="text-xs font-black uppercase text-slate-500">Current Status</p>
-                      <p className="mt-1 text-sm font-bold text-slate-900">{selected.status_label || selected.status?.replaceAll('_', ' ') || 'Pending'}</p>
-                    </div>
-                    <div className="rounded-lg bg-slate-50 p-3">
-                      <p className="text-xs font-black uppercase text-slate-500">Request No.</p>
-                      <p className="mt-1 text-sm font-bold text-slate-900">REQ-{String(selected.id).padStart(4, '0')}</p>
-                    </div>
-                  </div>
+                  ) : null}
                 </div>
-
-                <AccreditationTimeline request={selected} />
 
                 <SubmittedRequirementsPanel
                   cdcId={selected.cdc}
                   title={`Submitted Accreditation Requirements & Documentary Proofs — ${selected.cdc_name}`}
                 />
-
-                {selected.status === 'pending_review' ? (
-                  <button type="button" onClick={() => startEvaluation(selected)} disabled={saving} className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-black text-white disabled:opacity-50">Start Evaluation</button>
-                ) : null}
 
                 <ChecklistForm
                   template={activeTemplate}
@@ -1242,6 +1216,9 @@ function ChecklistForm({
   disabled,
 }) {
   const [expandedDetails, setExpandedDetails] = useState({});
+  const [showAppDetails, setShowAppDetails] = useState(false);
+  const [showAllEvidence, setShowAllEvidence] = useState(false);
+  const [itemFilter, setItemFilter] = useState('all');
 
   if (!template) return null;
 
@@ -1270,210 +1247,308 @@ function ChecklistForm({
     setExpandedDetails((current) => ({ ...current, [itemId]: !current[itemId] }));
   };
 
+  const safeSectionIdx = Math.min(Math.max(0, activeSection < 0 ? 0 : activeSection), template.sections.length - 1);
+  const currentSection = template.sections[safeSectionIdx];
+  const visibleItems = (currentSection?.items || []).filter((item) => {
+    const val = answers[item.id]?.compliance || '';
+    if (itemFilter === 'unrated') return !val;
+    if (itemFilter === 'no') return val === 'no';
+    return true;
+  });
+
   return (
     <div className="space-y-4">
-      <div className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
-        <h3 className="text-lg font-black text-slate-900">Application Details</h3>
-        <div className="mt-4 grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-          {template.header_fields.map((field) => (
-            <div key={field.key} className={field.type === 'multi_choice' ? 'block text-sm md:col-span-2' : 'block text-sm'}>
-              <span className="mb-1 block font-bold text-slate-700">{field.label}</span>
-              {field.type === 'choice' ? (
-                <select
-                  value={headerAnswers[field.key] || ''}
-                  onChange={(event) => updateHeaderValue(field.key, event.target.value)}
-                  disabled={disabled}
-                  className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2"
-                >
-                  <option value="">Select</option>
-                  {(field.options || []).map((option) => (
-                    <option key={option} value={option}>{option}</option>
-                  ))}
-                </select>
-              ) : field.type === 'multi_choice' ? (
-                <div className="grid gap-2 rounded-lg border border-slate-200 bg-white p-3 sm:grid-cols-2 lg:grid-cols-3">
-                  {(field.options || []).map((option) => {
-                    const selectedOptions = Array.isArray(headerAnswers[field.key])
-                      ? headerAnswers[field.key]
-                      : headerAnswers[field.key]
-                        ? [headerAnswers[field.key]]
-                        : [];
-                    return (
-                      <label key={option} className="flex items-center gap-2 text-sm font-semibold text-slate-700">
-                        <input
-                          type="checkbox"
-                          checked={selectedOptions.includes(option)}
-                          onChange={() => toggleHeaderOption(field.key, option)}
-                          disabled={disabled}
-                          className="h-4 w-4 rounded border-slate-300"
-                        />
-                        <span>{option}</span>
-                      </label>
-                    );
-                  })}
-                </div>
-              ) : (
-                <input
-                  type={field.type === 'date' ? 'date' : 'text'}
-                  value={headerAnswers[field.key] || ''}
-                  onChange={(event) => updateHeaderValue(field.key, event.target.value)}
-                  disabled={disabled}
-                  className="w-full rounded-lg border border-slate-300 px-3 py-2"
-                />
-              )}
-            </div>
-          ))}
+      {/* Collapsible Auto-Filled Application Details */}
+      <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+        <div
+          role="button"
+          tabIndex={0}
+          onClick={() => setShowAppDetails((prev) => !prev)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              setShowAppDetails((prev) => !prev);
+            }
+          }}
+          className={`flex cursor-pointer flex-wrap items-center justify-between gap-3 px-5 py-3.5 transition hover:bg-sky-50/40 ${showAppDetails ? 'border-b border-slate-200 bg-slate-50/70' : 'bg-white'}`}
+        >
+          <div>
+            <h3 className="text-base font-black text-slate-900">Application Details</h3>
+            <p className="text-xs text-slate-500">Auto-filled from existing CDC &amp; CDW records — click to review or edit.</p>
+          </div>
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              setShowAppDetails((prev) => !prev);
+            }}
+            className="rounded-xl border border-slate-300 bg-white px-3.5 py-1.5 text-xs font-black text-slate-700 hover:bg-slate-50"
+          >
+            {showAppDetails ? 'Hide Details ▲' : 'Show / Edit ▼'}
+          </button>
         </div>
+
+        {showAppDetails ? (
+          <div className="grid gap-3 p-5 md:grid-cols-2 xl:grid-cols-3">
+            {template.header_fields.map((field) => (
+              <div key={field.key} className={field.type === 'multi_choice' ? 'block text-sm md:col-span-2' : 'block text-sm'}>
+                <span className="mb-1 block text-xs font-bold text-slate-700">{field.label}</span>
+                {field.type === 'choice' ? (
+                  <select
+                    value={headerAnswers[field.key] || ''}
+                    onChange={(event) => updateHeaderValue(field.key, event.target.value)}
+                    disabled={disabled}
+                    className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+                  >
+                    <option value="">Select</option>
+                    {(field.options || []).map((option) => (
+                      <option key={option} value={option}>{option}</option>
+                    ))}
+                  </select>
+                ) : field.type === 'multi_choice' ? (
+                  <div className="grid gap-2 rounded-lg border border-slate-200 bg-white p-3 sm:grid-cols-2 lg:grid-cols-3">
+                    {(field.options || []).map((option) => {
+                      const selectedOptions = Array.isArray(headerAnswers[field.key])
+                        ? headerAnswers[field.key]
+                        : headerAnswers[field.key]
+                          ? [headerAnswers[field.key]]
+                          : [];
+                      return (
+                        <label key={option} className="flex items-center gap-2 text-xs font-semibold text-slate-700">
+                          <input
+                            type="checkbox"
+                            checked={selectedOptions.includes(option)}
+                            onChange={() => toggleHeaderOption(field.key, option)}
+                            disabled={disabled}
+                            className="h-4 w-4 rounded border-slate-300"
+                          />
+                          <span>{option}</span>
+                        </label>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <input
+                    type={field.type === 'date' ? 'date' : 'text'}
+                    value={headerAnswers[field.key] || ''}
+                    onChange={(event) => updateHeaderValue(field.key, event.target.value)}
+                    disabled={disabled}
+                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                  />
+                )}
+              </div>
+            ))}
+          </div>
+        ) : null}
       </div>
 
-      <div className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
-        <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
+      {/* Top Horizontal 7-Area Tabbed Accreditation Checklist */}
+      <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+        <div className="flex flex-wrap items-start justify-between gap-2">
           <div>
             <p className="lgu-kicker">Official ECCD Recognition Tool (210 Points)</p>
-            <h3 className="mt-1 text-xl font-black text-slate-900">Accreditation Checklist</h3>
+            <h3 className="mt-0.5 text-xl font-black text-slate-900">Accreditation Checklist</h3>
+            <p className="mt-1 text-xs text-slate-500">
+              Strict binary rating: <strong>Yes = 1 pt</strong>, <strong>No = 0 pts</strong> (no N/A) · Must pass ≥75% overall and per area.
+            </p>
           </div>
-          <span className="text-xs font-bold text-slate-500">{template.sections.length} areas · 210 indicators</span>
+          <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-bold text-slate-600">
+            {template.sections.length} areas · 210 indicators
+          </span>
         </div>
 
-        <div className="mt-3 rounded-xl border border-sky-200 bg-sky-50/70 p-3 text-xs leading-5 text-slate-700">
-          <p className="font-black text-[#0f4b94]">How to Rate (Official ECCD Council Guidelines, Page 15)</p>
-          <p className="mt-1">
-            Rate each indicator strictly <strong>Complied (1 pt)</strong> or <strong>Not Complied (0 pts)</strong> using Document Review (<strong>DR</strong>), Observation (<strong>O</strong>), or Interview (<strong>I</strong>). Under <strong>Remarks</strong>, note findings or what the CDC needs to comply. All 7 areas must reach ≥75% (CWR) to qualify for Level 1 (157–179 · 3 yrs), Level 2 (180–200 · 4 yrs), or Level 3 (201–210 · 5 yrs).
-          </p>
-        </div>
-
-        <div className="mt-4 space-y-2">
+        {/* Horizontal Area 1-7 Tab Strip */}
+        <div role="tablist" aria-label="ECCD 7 accreditation areas" className="mt-4 flex gap-1.5 overflow-x-auto pb-2">
           {template.sections.map((section, index) => {
-            const expanded = activeSection === index;
+            const areaLetter = String.fromCharCode(65 + index);
+            const answered = section.items.filter((it) => ['yes', 'no'].includes(answers[it.id]?.compliance)).length;
+            const complete = answered === section.items.length && section.items.length > 0;
+            const isActive = index === safeSectionIdx;
+            const shortName = section.title.replace(/^(Area\s+[A-Z]\.|[IVX]+\.)\s*/i, '').split(/[,&]/)[0].trim();
             return (
-              <div key={section.id} className="overflow-hidden rounded-lg border border-slate-200">
-                <button
-                  type="button"
-                  onClick={() => setActiveSection(expanded ? -1 : index)}
-                  className={`flex w-full items-center justify-between gap-3 px-4 py-3 text-left ${expanded ? 'bg-blue-50 text-[#0f4b94]' : 'bg-white text-slate-900 hover:bg-slate-50'}`}
-                >
-                  <span className="text-sm font-black">{formatAreaTitle(section, index)}</span>
-                  <span className="text-lg font-black">{expanded ? '-' : '+'}</span>
-                </button>
-
-                {expanded ? (
-                  <div className="border-t border-slate-100">
-                    <div className="overflow-x-auto">
-                      <table className="min-w-[760px] text-sm">
-                        <thead className="bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-500">
-                          <tr>
-                            <th className="px-3 py-2">Indicator, Method &amp; Evidence to Gather</th>
-                            <th className="w-20 px-3 py-2">Pts</th>
-                            <th className="w-52 px-3 py-2 text-center">Complied? (Yes / No)</th>
-                            <th className="w-64 px-3 py-2">Remarks</th>
-                            <th className="w-24 px-3 py-2 text-center">Guideline</th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-slate-100">
-                          {section.items.map((item) => (
-                            <React.Fragment key={item.id}>
-                              <tr>
-                                <td className="px-3 py-3">
-                                  <p className="font-semibold text-slate-800">
-                                    <span className="mr-1.5 text-xs font-black text-slate-400">{item.number}.</span>
-                                    {item.label}
-                                  </p>
-                                  <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs text-slate-500">
-                                    <span className="inline-flex rounded-md border border-sky-200 bg-sky-50 px-1.5 py-0.5 text-[10px] font-black uppercase text-[#0f4b94]">
-                                      {item.method || 'DR, O, I'}
-                                    </span>
-                                    <span className="leading-4">
-                                      <strong className="font-bold text-slate-600">Evidence:</strong> {item.evidence || 'As specified in ECCD Assessment Tool'}
-                                    </span>
-                                  </div>
-                                </td>
-                                <td className="px-3 py-3 font-bold text-slate-600">{item.points} pt</td>
-                                <td className="px-3 py-3">
-                                  <div className="flex items-center justify-center gap-2" role="group" aria-label={`Compliance rating for indicator ${item.number}`}>
-                                    <label
-                                      className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-black transition ${
-                                        answers[item.id]?.compliance === 'yes'
-                                          ? 'border-emerald-500 bg-emerald-50 text-emerald-800 shadow-xs'
-                                          : 'border-slate-300 bg-white text-slate-600 hover:border-emerald-300 hover:bg-emerald-50/40'
-                                      } ${disabled ? 'cursor-not-allowed opacity-60' : ''}`}
-                                    >
-                                      <input
-                                        type="checkbox"
-                                        checked={answers[item.id]?.compliance === 'yes'}
-                                        onChange={() => setItemAnswer(item.id, 'compliance', answers[item.id]?.compliance === 'yes' ? '' : 'yes')}
-                                        disabled={disabled}
-                                        className="h-4 w-4 rounded border-slate-300 accent-emerald-600"
-                                      />
-                                      <span>Yes</span>
-                                    </label>
-                                    <label
-                                      className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-black transition ${
-                                        answers[item.id]?.compliance === 'no'
-                                          ? 'border-rose-500 bg-rose-50 text-rose-800 shadow-xs'
-                                          : 'border-slate-300 bg-white text-slate-600 hover:border-rose-300 hover:bg-rose-50/40'
-                                      } ${disabled ? 'cursor-not-allowed opacity-60' : ''}`}
-                                    >
-                                      <input
-                                        type="checkbox"
-                                        checked={answers[item.id]?.compliance === 'no'}
-                                        onChange={() => setItemAnswer(item.id, 'compliance', answers[item.id]?.compliance === 'no' ? '' : 'no')}
-                                        disabled={disabled}
-                                        className="h-4 w-4 rounded border-slate-300 accent-rose-600"
-                                      />
-                                      <span>No</span>
-                                    </label>
-                                  </div>
-                                </td>
-                                <td className="px-3 py-3">
-                                  <input
-                                    value={answers[item.id]?.remarks || ''}
-                                    onChange={(event) => setItemAnswer(item.id, 'remarks', event.target.value)}
-                                    disabled={disabled}
-                                    className="w-full rounded-lg border border-slate-300 px-2 py-2"
-                                    placeholder="Findings / what CDC needs to comply"
-                                  />
-                                </td>
-                                <td className="px-3 py-3 text-center">
-                                  <button
-                                    type="button"
-                                    onClick={() => toggleDetails(item.id)}
-                                    className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-black text-slate-700 hover:border-[#0f4b94] hover:text-[#0f4b94]"
-                                  >
-                                    Details
-                                  </button>
-                                </td>
-                              </tr>
-                              {expandedDetails[item.id] ? (
-                                <tr>
-                                  <td colSpan="5" className="bg-slate-50 px-3 py-3">
-                                    <div className="grid gap-3 text-xs leading-5 text-slate-600 md:grid-cols-3">
-                                      <div>
-                                        <p className="font-black uppercase text-slate-500">ECCD Guideline</p>
-                                        <p className="mt-1">{item.guideline || 'Standard ECCD guideline'}</p>
-                                      </div>
-                                      <div>
-                                        <p className="font-black uppercase text-slate-500">Method</p>
-                                        <p className="mt-1">{item.method || 'DR, O, I'}</p>
-                                      </div>
-                                      <div>
-                                        <p className="font-black uppercase text-slate-500">Evidence to Gather</p>
-                                        <p className="mt-1">{item.evidence || 'As specified in the assessment tool'}</p>
-                                      </div>
-                                    </div>
-                                  </td>
-                                </tr>
-                              ) : null}
-                            </React.Fragment>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-                  </div>
-                ) : null}
-              </div>
+              <button
+                key={section.id}
+                type="button"
+                role="tab"
+                aria-selected={isActive}
+                onClick={() => {
+                  setActiveSection(index);
+                  setItemFilter('all');
+                }}
+                className={`flex shrink-0 items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-black transition ${
+                  isActive
+                    ? 'border-[#0f4b94] bg-[#0f4b94] text-white shadow-xs'
+                    : complete
+                      ? 'border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100'
+                      : 'border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100'
+                }`}
+              >
+                <span>Area {areaLetter} · {shortName.slice(0, 18)}</span>
+                <span className={`rounded-full px-1.5 py-0.5 text-[10px] ${isActive ? 'bg-white/20 text-white' : complete ? 'bg-emerald-200/80 text-emerald-900' : 'bg-slate-200 text-slate-700'}`}>
+                  {answered}/{section.items.length}{complete ? ' ✓' : ''}
+                </span>
+              </button>
             );
           })}
         </div>
+
+        {/* Active Area Toolbar: Title + Filter Pills + Show All Evidence Toggle */}
+        {currentSection ? (
+          <div className="mt-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-2">
+                <h4 className="text-base font-black text-[#0f4b94]">{formatAreaTitle(currentSection, safeSectionIdx)}</h4>
+                <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5 text-[11px] font-bold">
+                  {[
+                    ['all', 'All'],
+                    ['unrated', 'Unrated'],
+                    ['no', 'No (0 pt)'],
+                  ].map(([key, label]) => (
+                    <button
+                      key={key}
+                      type="button"
+                      onClick={() => setItemFilter(key)}
+                      className={`rounded-md px-2.5 py-1 transition ${itemFilter === key ? 'bg-white text-[#0f4b94] shadow-xs' : 'text-slate-500 hover:text-slate-800'}`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-100">
+                <input
+                  type="checkbox"
+                  checked={showAllEvidence}
+                  onChange={(e) => setShowAllEvidence(e.target.checked)}
+                  className="h-3.5 w-3.5 accent-[#0f4b94]"
+                />
+                Show All Evidence
+              </label>
+            </div>
+
+            <div className="mt-3 overflow-x-auto rounded-xl border border-slate-200">
+              <table className="min-w-[680px] w-full text-sm">
+                <thead className="bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-500">
+                  <tr>
+                    <th className="w-10 px-3 py-2.5">#</th>
+                    <th className="px-3 py-2.5">Indicator &amp; Method</th>
+                    <th className="w-44 px-3 py-2.5 text-center">Complied? (1 / 0)</th>
+                    <th className="w-56 px-3 py-2.5">Remarks</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {visibleItems.length === 0 ? (
+                    <tr>
+                      <td colSpan="4" className="px-4 py-8 text-center text-xs font-semibold text-slate-500">
+                        No indicators match this filter in {formatAreaTitle(currentSection, safeSectionIdx)}.
+                      </td>
+                    </tr>
+                  ) : visibleItems.map((item) => {
+                    const guideOpen = showAllEvidence || Boolean(expandedDetails[item.id]);
+                    return (
+                    <React.Fragment key={item.id}>
+                      <tr className="hover:bg-slate-50/40">
+                        <td className="px-3 py-3 text-xs font-black text-slate-400">{item.number}</td>
+                        <td className="px-3 py-3">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="font-semibold text-slate-800">{item.label}</span>
+                            <span className="inline-flex rounded-md border border-sky-200 bg-sky-50 px-1.5 py-0.5 text-[10px] font-black uppercase text-[#0f4b94]">
+                              {item.method || 'DR, O, I'}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => toggleDetails(item.id)}
+                              className="rounded-md border border-slate-200 bg-white px-2 py-0.5 text-[10px] font-bold text-slate-500 hover:border-[#0f4b94] hover:text-[#0f4b94]"
+                            >
+                              {guideOpen ? 'Hide Guide ▲' : '? Guide'}
+                            </button>
+                          </div>
+                          {guideOpen ? (
+                            <div className="mt-2 rounded-lg bg-slate-50 px-3 py-2 text-xs leading-5 text-slate-600">
+                              <p><strong className="font-bold text-slate-700">Evidence:</strong> {item.evidence || 'As specified in ECCD Assessment Tool'}</p>
+                              {item.guideline ? <p className="mt-1"><strong className="font-bold text-slate-700">Guideline:</strong> {item.guideline}</p> : null}
+                            </div>
+                          ) : null}
+                        </td>
+                        <td className="px-3 py-3">
+                          <div className="flex items-center justify-center gap-2" role="group" aria-label={`Compliance rating for indicator ${item.number}`}>
+                            <label
+                              className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-black transition ${
+                                answers[item.id]?.compliance === 'yes'
+                                  ? 'border-emerald-500 bg-emerald-50 text-emerald-800 shadow-xs'
+                                  : 'border-slate-300 bg-white text-slate-600 hover:border-emerald-300 hover:bg-emerald-50/40'
+                              } ${disabled ? 'cursor-not-allowed opacity-60' : ''}`}
+                            >
+                              <input
+                                type="checkbox"
+                                checked={answers[item.id]?.compliance === 'yes'}
+                                onChange={() => setItemAnswer(item.id, 'compliance', answers[item.id]?.compliance === 'yes' ? '' : 'yes')}
+                                disabled={disabled}
+                                className="h-4 w-4 rounded border-slate-300 accent-emerald-600"
+                              />
+                              <span>Yes</span>
+                            </label>
+                            <label
+                              className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-black transition ${
+                                answers[item.id]?.compliance === 'no'
+                                  ? 'border-rose-500 bg-rose-50 text-rose-800 shadow-xs'
+                                  : 'border-slate-300 bg-white text-slate-600 hover:border-rose-300 hover:bg-rose-50/40'
+                              } ${disabled ? 'cursor-not-allowed opacity-60' : ''}`}
+                            >
+                              <input
+                                type="checkbox"
+                                checked={answers[item.id]?.compliance === 'no'}
+                                onChange={() => setItemAnswer(item.id, 'compliance', answers[item.id]?.compliance === 'no' ? '' : 'no')}
+                                disabled={disabled}
+                                className="h-4 w-4 rounded border-slate-300 accent-rose-600"
+                              />
+                              <span>No</span>
+                            </label>
+                          </div>
+                        </td>
+                        <td className="px-3 py-3">
+                          <input
+                            value={answers[item.id]?.remarks || ''}
+                            onChange={(event) => setItemAnswer(item.id, 'remarks', event.target.value)}
+                            disabled={disabled}
+                            className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs"
+                            placeholder="Optional remarks"
+                          />
+                        </td>
+                      </tr>
+                    </React.Fragment>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+
+            {/* Bottom Area Prev / Next Navigation */}
+            <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-4">
+              <button
+                type="button"
+                disabled={safeSectionIdx === 0}
+                onClick={() => { setActiveSection(Math.max(0, safeSectionIdx - 1)); setItemFilter('all'); }}
+                className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-black text-slate-700 hover:bg-slate-50 disabled:opacity-40"
+              >
+                ← Previous Area
+              </button>
+              <span className="text-xs font-bold text-slate-500">
+                Area {safeSectionIdx + 1} of {template.sections.length}
+              </span>
+              <button
+                type="button"
+                disabled={safeSectionIdx >= template.sections.length - 1}
+                onClick={() => { setActiveSection(Math.min(template.sections.length - 1, safeSectionIdx + 1)); setItemFilter('all'); }}
+                className="rounded-xl bg-[#0f4b94] px-4 py-2 text-xs font-black text-white shadow-xs hover:bg-[#0b3b76] disabled:opacity-40"
+              >
+                {safeSectionIdx < template.sections.length - 1
+                  ? `Next: Area ${String.fromCharCode(65 + safeSectionIdx + 1)} →`
+                  : 'All 7 Areas Reviewed ✓'}
+              </button>
+            </div>
+          </div>
+        ) : null}
       </div>
 
       <div className="grid gap-3 md:grid-cols-2">
