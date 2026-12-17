@@ -5,6 +5,7 @@ import { toast } from '../components/ToastProvider';
 import { refreshData } from '../dataCache';
 import AppIcon from '../components/AppIcon';
 import { LoadingSpinner, LoadingState } from '../components/LoadingState';
+import ViewportPortal from '../components/ViewportPortal';
 
 const POPULATION_ACTION_TIMEOUT_MS = 5 * 60 * 1000;
 const REVISION_REASONS = [
@@ -440,7 +441,8 @@ function HistoryPreview({ file }) {
 
 function ReturnToCHOModal({ file, reason, remarks, deadline, onDeadlineChange, onReasonChange, onRemarksChange, onClose, onSubmit, isSubmitting }) {
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4">
+    <ViewportPortal>
+      <div className="fixed inset-0 z-[9990] flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-xs">
       <form onSubmit={onSubmit} className="w-full max-w-xl rounded-xl border border-slate-200 bg-white p-6 shadow-2xl">
         <div className="flex items-start justify-between gap-4">
           <div>
@@ -491,6 +493,7 @@ function ReturnToCHOModal({ file, reason, remarks, deadline, onDeadlineChange, o
         </div>
       </form>
     </div>
+    </ViewportPortal>
   );
 }
 

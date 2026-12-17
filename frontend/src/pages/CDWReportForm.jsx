@@ -7,6 +7,7 @@ import RoleLayout from '../components/RoleLayout';
 import api from '../api';
 import ReportCardsPanel from '../components/ReportCardsPanel';
 import DraftsPanel from '../components/DraftsPanel';
+import ViewportPortal from '../components/ViewportPortal';
 
 const defaultFormData = {
   // Personal Information
@@ -1148,7 +1149,8 @@ function CDWReportForm() {
           countLabel="files"
         />
         {showConfirm ? (
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4">
+          <ViewportPortal>
+            <div className="fixed inset-0 z-[9990] flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs">
             <section className="w-full max-w-xl rounded-xl bg-white p-6 shadow-2xl">
               <p className="text-xs font-black uppercase tracking-[0.2em] text-[#0f4b94]">Confirm Child Development Worker Profile Submission</p>
               <h2 className="mt-2 text-2xl font-black text-slate-950">Submit this CDW profile to CSWDO?</h2>
@@ -1165,6 +1167,7 @@ function CDWReportForm() {
               </div>
             </section>
           </div>
+          </ViewportPortal>
         ) : null}
       </div>
     </RoleLayout>

@@ -4,6 +4,7 @@ import api from '../api';
 import FloatingReviewPanel from '../components/FloatingReviewPanel';
 import SubmittedRequirementsPanel from '../components/SubmittedRequirementsPanel';
 import Table2EvaluationSummary from '../components/Table2EvaluationSummary';
+import ViewportPortal from '../components/ViewportPortal';
 import { generateGrantToOperatePDF } from '../utils/pdfGenerator';
 import { getRequirementStatuses, requirementLink } from '../utils/accreditationRequirements';
 
@@ -818,7 +819,8 @@ function AccreditationPage() {
       ) : null}
 
       {requestReview ? (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4">
+        <ViewportPortal>
+          <div className="fixed inset-0 z-[9990] flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs">
           <section className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-xl bg-white p-6 shadow-2xl">
             <p className="text-xs font-black uppercase tracking-[0.2em] text-[#0f4b94]">Review Accreditation Request</p>
             <h2 className="mt-2 text-2xl font-black text-slate-950">Submit accreditation request?</h2>
@@ -856,6 +858,7 @@ function AccreditationPage() {
             </div>
           </section>
         </div>
+        </ViewportPortal>
       ) : null}
     </div>
   );

@@ -2,6 +2,7 @@ import AppIcon from '../components/AppIcon';
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import RoleLayout from '../components/RoleLayout';
+import ViewportPortal from '../components/ViewportPortal';
 import api from '../api';
 
 const weekdayOptions = [
@@ -2135,10 +2136,11 @@ function ProgramReviewModal({
   if (!modalContent) return null;
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-sm"
-      onClick={(event) => { if (event.target === event.currentTarget && !saving) onCancel(); }}
-    >
+    <ViewportPortal>
+      <div
+        className="fixed inset-0 z-[9990] flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-sm"
+        onClick={(event) => { if (event.target === event.currentTarget && !saving) onCancel(); }}
+      >
       <section
         role="dialog"
         aria-modal="true"
@@ -2165,6 +2167,7 @@ function ProgramReviewModal({
         </div>
       </section>
     </div>
+    </ViewportPortal>
   );
 }
 

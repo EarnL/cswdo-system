@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useLocation } from 'react-router-dom';
+import ViewportPortal from '../components/ViewportPortal';
 import { Bar, Doughnut } from 'react-chartjs-2';
 import {
   Chart as ChartJS,
@@ -872,10 +873,11 @@ function PopulationDataPage() {
 
       {/* Clean Tabbed Population Analytics Modal */}
       {selectedAnalysis && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-3 backdrop-blur-xs sm:p-5"
-          onClick={(e) => { if (e.target === e.currentTarget) setSelectedAnalysis(null); }}
-        >
+        <ViewportPortal>
+          <div
+            className="fixed inset-0 z-[9990] flex items-center justify-center bg-slate-950/60 p-3 backdrop-blur-xs sm:p-5"
+            onClick={(e) => { if (e.target === e.currentTarget) setSelectedAnalysis(null); }}
+          >
           <div className="lgu-card flex max-h-[92vh] w-full max-w-6xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl">
             {/* Sticky Modal Header */}
             <div className="border-b border-slate-200 bg-slate-50/90 px-5 py-4 sm:px-6">
@@ -1117,6 +1119,7 @@ function PopulationDataPage() {
             </div>
           </div>
         </div>
+        </ViewportPortal>
       )}
     </div>
   );

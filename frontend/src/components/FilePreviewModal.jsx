@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import api from '../api';
+import ViewportPortal from './ViewportPortal';
 
 export default function FilePreviewModal({ open, url, filename, title, onClose }) {
   const [blobUrl, setBlobUrl] = useState('');
@@ -83,17 +84,18 @@ export default function FilePreviewModal({ open, url, filename, title, onClose }
   };
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 p-3 backdrop-blur-sm sm:p-6"
-      role="dialog"
-      aria-modal="true"
-      aria-label={title || filename || 'Document preview'}
-      onClick={onClose}
-    >
+    <ViewportPortal>
       <div
-        className="flex h-[88vh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl"
-        onClick={(event) => event.stopPropagation()}
+        className="fixed inset-0 z-[9995] flex items-center justify-center bg-slate-950/70 p-3 backdrop-blur-sm sm:p-6"
+        role="dialog"
+        aria-modal="true"
+        aria-label={title || filename || 'Document preview'}
+        onClick={onClose}
       >
+        <div
+          className="flex h-[88vh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl"
+          onClick={(event) => event.stopPropagation()}
+        >
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-slate-50 px-5 py-3.5">
           <div className="min-w-0">
             <p className="text-[11px] font-bold uppercase tracking-wider text-[#0f4b94]">
@@ -121,7 +123,7 @@ export default function FilePreviewModal({ open, url, filename, title, onClose }
                 rel="noopener noreferrer"
                 className="rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-bold text-slate-700 transition hover:bg-slate-100"
               >
-                Open Tab
+                Open in New Tab
               </a>
             ) : null}
             <button
@@ -130,7 +132,7 @@ export default function FilePreviewModal({ open, url, filename, title, onClose }
               aria-label="Close preview"
               className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-700 transition hover:bg-slate-100"
             >
-              Close
+              ✕ Close
             </button>
           </div>
         </div>
@@ -180,7 +182,11 @@ export default function FilePreviewModal({ open, url, filename, title, onClose }
             </div>
           )}
         </div>
+        <div className="border-t border-slate-200 bg-slate-50 px-5 py-2 text-center text-[11px] font-medium text-slate-500">
+          Press Esc or click outside to close · Background scroll locked
+        </div>
       </div>
     </div>
+    </ViewportPortal>
   );
 }
