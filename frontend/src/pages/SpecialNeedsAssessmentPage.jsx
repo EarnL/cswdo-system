@@ -232,6 +232,10 @@ function SpecialNeedsAssessmentPage() {
   const isForm = location.pathname.endsWith('/new') || !!assessmentId;
   const [editable, setEditable] = useState(!assessmentId);
   const [query, setQuery] = useState('');
+  const [recordsTab, setRecordsTab] = useState('progress');
+  const [activeDomainIdx, setActiveDomainIdx] = useState(0);
+  const [showAllProcedures, setShowAllProcedures] = useState(false);
+  const [expandedGuides, setExpandedGuides] = useState({});
   const [form, setForm] = useState({
     assessment_type: 'first',
     assessment_date: today(),
@@ -680,20 +684,44 @@ function SpecialNeedsAssessmentPage() {
       {notice ? <section className="rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-sm font-semibold text-emerald-700">{notice}</section> : null}
 
       {!isForm && (
-        <div className="space-y-5">
-          {/* Structured 1st / 2nd / 3rd Assessment Progress Matrix */}
-          <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 bg-slate-50/70 p-5">
-              <div>
-                <p className="text-xs font-black uppercase tracking-wider text-[#0f4b94]">Structured Evaluation Progress</p>
-                <h2 className="mt-0.5 text-lg font-black text-slate-950">1st, 2nd &amp; 3rd Assessment Tracker by Child</h2>
-                <p className="mt-0.5 text-xs text-slate-500">See every child&apos;s exact evaluation stage at a glance — click any stage to start, resume, view, or export PDF.</p>
-              </div>
-              <label className="text-sm font-medium text-slate-700">
-                Search children
-                <input value={query} onChange={event => setQuery(event.target.value)} placeholder="Child name..." className="ml-3 rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm" />
-              </label>
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div role="tablist" aria-label="ECCD checklist views" className="inline-flex rounded-2xl border border-slate-200 bg-slate-100/80 p-1">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={recordsTab === 'progress'}
+                onClick={() => setRecordsTab('progress')}
+                className={`rounded-xl px-4 py-2 text-xs font-black transition ${recordsTab === 'progress' ? 'bg-[#0f4b94] text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'}`}
+              >
+                Child Progress (1st · 2nd · 3rd)
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={recordsTab === 'saved'}
+                onClick={() => setRecordsTab('saved')}
+                className={`rounded-xl px-4 py-2 text-xs font-black transition ${recordsTab === 'saved' ? 'bg-[#0f4b94] text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'}`}
+              >
+                All Saved Records ({assessments.length})
+              </button>
             </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <input
+                type="search"
+                value={query}
+                onChange={event => setQuery(event.target.value)}
+                placeholder="Search child name..."
+                className="rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-800 focus:border-[#0f4b94] focus:outline-none"
+              />
+              <Link to={`/cdw/special-needs/new${searchParams.get('child') ? `?child=${searchParams.get('child')}` : ''}`} className="rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-black text-slate-700 hover:bg-slate-50">
+                + New Assessment
+              </Link>
+            </div>
+          </div>
+
+          {recordsTab === 'progress' ? (
+          <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
             <div className="overflow-x-auto">
               <table className="min-w-[820px] w-full text-left text-sm">
                 <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
@@ -702,7 +730,7 @@ function SpecialNeedsAssessmentPage() {
                     <th className="px-4 py-3 text-center">1st Assessment</th>
                     <th className="px-4 py-3 text-center">2nd Assessment</th>
                     <th className="px-4 py-3 text-center">3rd Assessment</th>
-                    <th className="px-4 py-3 text-right">Summary &amp; PDF</th>
+                    <th className="px-4 py-3 text-right">Results</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
@@ -775,7 +803,7 @@ function SpecialNeedsAssessmentPage() {
                                   to={`/cdw/students/${child.id}/assessment-results`}
                                   className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-bold text-slate-700 hover:border-[#0f4b94] hover:text-[#0f4b94]"
                                 >
-                                  Profile Graph
+                                  Graph
                                 </Link>
                                 <button
                                   type="button"
@@ -786,7 +814,7 @@ function SpecialNeedsAssessmentPage() {
                                 </button>
                               </div>
                             ) : (
-                              <span className="text-xs text-slate-400">Not assessed yet</span>
+                              <span className="text-xs text-slate-400">—</span>
                             )}
                           </td>
                         </tr>
@@ -799,18 +827,10 @@ function SpecialNeedsAssessmentPage() {
               <p className="p-8 text-center text-sm text-slate-500">No enrolled children match your search.</p>
             )}
           </section>
-
-          {/* Saved Individual Assessment Log with Direct PDF & Print */}
+          ) : (
           <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 p-5">
-              <div>
-                <h2 className="text-base font-black text-slate-900">Saved Assessment Records ({assessments.length})</h2>
-                <p className="text-xs text-slate-500">Open any individual record to view details, download PDF, or print.</p>
-              </div>
-              <Link to={`/cdw/special-needs/new${searchParams.get('child') ? `?child=${searchParams.get('child')}` : ''}`} className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-black text-slate-700 hover:bg-slate-50">+ Quick New Assessment</Link>
-            </div>
             <div className="overflow-x-auto"><table className="w-full text-left text-sm">
-              <thead className="bg-slate-50 text-slate-500"><tr>{['Child', 'Assessment date', 'Stage', 'Status', 'Result', 'Actions'].map((label, index) => <th key={index} className="px-5 py-3 font-medium">{label}</th>)}</tr></thead>
+              <thead className="bg-slate-50 text-slate-500"><tr>{['Child', 'Date', 'Stage', 'Status', 'Result', 'Actions'].map((label, index) => <th key={index} className="px-5 py-3 font-medium">{label}</th>)}</tr></thead>
               <tbody>{assessments.filter(item => item.child_name.toLowerCase().includes(query.toLowerCase())).map(item => <tr key={item.id} className="border-t border-slate-100">
                 <td className="px-5 py-4 font-semibold">{item.child_name}<p className="mt-1 text-xs font-normal text-slate-500">{item.cdc_name}</p></td><td className="px-5 py-4">{item.assessment_date}</td><td className="px-5 py-4">{assessmentOptions.find(option => option.value === item.assessment_type)?.label}</td><td className="px-5 py-4">{item.status_label || item.status}</td><td className="px-5 py-4">{item.status === 'draft' ? 'Provisional: ' : ''}{item.result_label || resultMeta[item.result]?.label || 'Not recorded'}</td>
                 <td className="px-5 py-4">
@@ -823,6 +843,7 @@ function SpecialNeedsAssessmentPage() {
               </tr>)}</tbody>
             </table></div>
           </section>
+          )}
         </div>
       )}
 
@@ -932,62 +953,118 @@ function SpecialNeedsAssessmentPage() {
             <p className="mt-2 text-sm leading-6 text-slate-600">There is no pass or fail score. Some questions are for older children. Do not teach or coach the child. If the child exhibits the skill or behavior, mark Present. If not, mark Unable and write comments explaining why the child was unable to demonstrate the behavior.</p>
           </section>
 
-          {domains.map((domain) => {
+          {/* Clean 1-Domain-at-a-Time Tabbed ECCD Checklist */}
+          {(() => {
+            const safeIdx = Math.min(Math.max(0, activeDomainIdx), domains.length - 1);
+            const domain = domains[safeIdx];
             const prepKit = DOMAIN_PREP_KITS[domain.key];
+            const domainItems = form.checklist[domain.key] || [];
             return (
-            <section key={domain.key} className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <h2 className="text-xl font-black text-[#0f4b94]">{domain.title}</h2>
-                <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-black text-slate-600">
-                  Present {domainScores[domain.key]?.raw_score || 0}/{domain.items.length} | {domainScores[domain.key]?.percent || 0}%
-                </span>
+            <section className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm">
+              {/* 7-Domain Horizontal Tab Bar */}
+              <div role="tablist" aria-label="ECCD 7 developmental domains" className="flex gap-1.5 overflow-x-auto pb-2">
+                {domains.map((d, dIdx) => {
+                  const answered = (form.checklist[d.key] || []).filter((i) => i.present === 'present' || i.present === 'unable').length;
+                  const complete = answered === d.items.length && d.items.length > 0;
+                  const shortTitle = d.title.replace(' Domain', '');
+                  const isActive = dIdx === safeIdx;
+                  return (
+                    <button
+                      key={d.key}
+                      type="button"
+                      role="tab"
+                      aria-selected={isActive}
+                      onClick={() => setActiveDomainIdx(dIdx)}
+                      className={`flex shrink-0 items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-black transition ${
+                        isActive
+                          ? 'border-[#0f4b94] bg-[#0f4b94] text-white shadow-xs'
+                          : complete
+                            ? 'border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100'
+                            : 'border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100'
+                      }`}
+                    >
+                      <span>{dIdx + 1}. {shortTitle}</span>
+                      <span className={`rounded-full px-1.5 py-0.5 text-[10px] ${isActive ? 'bg-white/20 text-white' : complete ? 'bg-emerald-200/80 text-emerald-900' : 'bg-slate-200 text-slate-700'}`}>
+                        {answered}/{d.items.length}{complete ? ' ✓' : ''}
+                      </span>
+                    </button>
+                  );
+                })}
               </div>
+
+              {/* Active Domain Header + Compact 1-Line Materials Strip + Procedure Toggle */}
+              <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+                <h2 className="text-xl font-black text-[#0f4b94]">{domain.title}</h2>
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-100">
+                    <input
+                      type="checkbox"
+                      checked={showAllProcedures}
+                      onChange={(e) => setShowAllProcedures(e.target.checked)}
+                      className="h-3.5 w-3.5 accent-[#0f4b94]"
+                    />
+                    Show All Procedures
+                  </label>
+                  <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-black text-slate-600">
+                    Present {domainScores[domain.key]?.raw_score || 0}/{domain.items.length} ({domainScores[domain.key]?.percent || 0}%)
+                  </span>
+                </div>
+              </div>
+
               {prepKit ? (
-                <div className="mt-3 rounded-2xl border border-sky-200 bg-sky-50/70 p-3.5">
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="text-xs font-black uppercase tracking-wide text-[#0f4b94]">{prepKit.kitTitle}:</span>
-                    {prepKit.materials.map((mat) => (
-                      <span key={mat} className="rounded-full border border-sky-200 bg-white px-2.5 py-0.5 text-[11px] font-bold text-slate-700">{mat}</span>
-                    ))}
-                  </div>
-                  <p className="mt-1.5 text-xs text-slate-600">{prepKit.generalNote}</p>
+                <div className="mt-3 flex flex-wrap items-center gap-1.5 rounded-xl border border-sky-200 bg-sky-50/60 px-3.5 py-2 text-xs">
+                  <span className="font-black text-[#0f4b94]">Materials:</span>
+                  {prepKit.materials.map((mat) => (
+                    <span key={mat} className="rounded-full border border-sky-200 bg-white px-2 py-0.5 text-[11px] font-semibold text-slate-700">{mat}</span>
+                  ))}
                 </div>
               ) : null}
+
               <div className="mt-4 overflow-x-auto rounded-2xl border border-slate-200">
                 <table className="w-full border-collapse text-sm">
                   <thead>
                     <tr className="bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-500">
-                      <th className="w-12 border-b border-slate-200 px-3 py-3">No.</th>
-                      <th className="border-b border-slate-200 px-3 py-3">Checklist Item, Required Material &amp; ECCD Procedure</th>
-                      <th className="w-56 border-b border-slate-200 px-3 py-3">Present</th>
-                      <th className="border-b border-slate-200 px-3 py-3">Comments</th>
+                      <th className="w-10 border-b border-slate-200 px-3 py-2.5">#</th>
+                      <th className="border-b border-slate-200 px-3 py-2.5">Checklist Item &amp; Material</th>
+                      <th className="w-48 border-b border-slate-200 px-3 py-2.5">Present</th>
+                      <th className="w-56 border-b border-slate-200 px-3 py-2.5">Comments</th>
                     </tr>
                   </thead>
                   <tbody>
-                {(form.checklist[domain.key] || []).map((item, index) => {
+                {domainItems.map((item, index) => {
                   const guide = getItemGuide(domain.key, item.label);
+                  const guideOpen = showAllProcedures || Boolean(expandedGuides[item.id]);
                   return (
-                  <tr key={item.id} className="border-b border-slate-200 align-top last:border-b-0">
+                  <tr key={item.id} className="border-b border-slate-200 align-top last:border-b-0 hover:bg-slate-50/40">
                     <td className="px-3 py-3 font-black text-slate-400">{index + 1}</td>
                     <td className="px-3 py-3">
-                      <p className="font-bold text-slate-800">{item.label}</p>
-                      <div className="mt-1.5 flex flex-wrap items-start gap-1.5 text-xs text-slate-600">
-                        <span className="inline-flex shrink-0 rounded-md border border-sky-200 bg-sky-50 px-2 py-0.5 text-[11px] font-bold text-[#0f4b94]">
-                          Material: {guide.material}
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-bold text-slate-800">{item.label}</span>
+                        <span className="inline-flex rounded-md border border-sky-200 bg-sky-50 px-2 py-0.5 text-[10px] font-bold text-[#0f4b94]">
+                          {guide.material}
                         </span>
-                        <span className="leading-5">
-                          <strong className="font-bold text-slate-700">Procedure:</strong> {guide.procedure}
-                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setExpandedGuides((prev) => ({ ...prev, [item.id]: !prev[item.id] }))}
+                          className="rounded-md border border-slate-200 bg-white px-2 py-0.5 text-[10px] font-bold text-slate-500 hover:border-[#0f4b94] hover:text-[#0f4b94]"
+                        >
+                          {guideOpen ? 'Hide Guide ▲' : '? Guide'}
+                        </button>
                       </div>
+                      {guideOpen ? (
+                        <p className="mt-1.5 rounded-lg bg-slate-50 px-2.5 py-1.5 text-xs text-slate-600">
+                          <strong className="font-bold text-slate-700">Procedure:</strong> {guide.procedure}
+                        </p>
+                      ) : null}
                     </td>
                     <td className="px-3 py-3">
                       <div className="flex gap-3">
-                        <label className="font-semibold"><input type="radio" checked={item.present === 'present'} onChange={() => updateChecklist(domain.key, item.id, 'present', 'present')} /> Present</label>
-                        <label className="font-semibold"><input type="radio" checked={item.present === 'unable'} onChange={() => updateChecklist(domain.key, item.id, 'present', 'unable')} /> Unable</label>
+                        <label className="cursor-pointer font-semibold"><input type="radio" checked={item.present === 'present'} onChange={() => updateChecklist(domain.key, item.id, 'present', 'present')} /> Present</label>
+                        <label className="cursor-pointer font-semibold"><input type="radio" checked={item.present === 'unable'} onChange={() => updateChecklist(domain.key, item.id, 'present', 'unable')} /> Unable</label>
                       </div>
                     </td>
                     <td className="px-3 py-3">
-                      <input value={item.comments} onChange={(event) => updateChecklist(domain.key, item.id, 'comments', event.target.value)} placeholder="Comments (e.g., parent-reported, shy)" className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+                      <input value={item.comments} onChange={(event) => updateChecklist(domain.key, item.id, 'comments', event.target.value)} placeholder="Optional note" className="w-full rounded-xl border border-slate-300 px-3 py-1.5 text-xs" />
                     </td>
                   </tr>
                   );
@@ -995,9 +1072,32 @@ function SpecialNeedsAssessmentPage() {
                   </tbody>
                 </table>
               </div>
+
+              {/* Bottom Domain Prev / Next Navigation */}
+              <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-4">
+                <button
+                  type="button"
+                  disabled={safeIdx === 0}
+                  onClick={() => setActiveDomainIdx((i) => Math.max(0, i - 1))}
+                  className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-black text-slate-700 hover:bg-slate-50 disabled:opacity-40"
+                >
+                  ← Previous Domain
+                </button>
+                <span className="text-xs font-bold text-slate-500">
+                  Domain {safeIdx + 1} of {domains.length}
+                </span>
+                <button
+                  type="button"
+                  disabled={safeIdx >= domains.length - 1}
+                  onClick={() => setActiveDomainIdx((i) => Math.min(domains.length - 1, i + 1))}
+                  className="rounded-xl bg-[#0f4b94] px-4 py-2 text-xs font-black text-white shadow-xs hover:bg-[#0b3b76] disabled:opacity-40"
+                >
+                  {safeIdx < domains.length - 1 ? `Next: ${domains[safeIdx + 1].title.replace(' Domain', '')} →` : 'All 7 Domains Reviewed ✓'}
+                </button>
+              </div>
             </section>
             );
-          })}
+          })()}
 
           <section className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm space-y-5">
             <div className="flex flex-wrap items-start justify-between gap-3">
