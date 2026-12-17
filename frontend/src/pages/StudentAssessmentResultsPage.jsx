@@ -106,7 +106,40 @@ export default function StudentAssessmentResultsPage() {
   return <section className="mx-auto max-w-6xl space-y-6">
     <Link to={childId ? `/cdw/students/${childId}` : '/cdw/students'} className="inline-flex text-sm font-semibold text-[#0f4b94] hover:underline">← {childId ? 'Back to child profile' : 'Back to Child Profiles'}</Link>
     {error ? <div role="alert" className="rounded-2xl border border-rose-200 bg-rose-50 p-6"><p>{error}</p><button onClick={() => setAttempt(attempt + 1)} className="mt-3 font-semibold text-[#0f4b94]">Try again</button></div> : !data ? <p role="status" className="p-6 text-sm text-slate-500">Loading assessment results…</p> : childId ? <>
-      <header><h1 className="text-2xl font-bold tracking-tight text-slate-950">{data.name}</h1><p className="mt-2 text-sm text-slate-500">{data.student_id || 'Student ID not recorded'} · {data.cdc_name || 'CDC not recorded'}</p></header>
+      <header className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight text-slate-950">{data.name}</h1>
+          <p className="mt-2 text-sm text-slate-500">{data.student_id || 'Student ID not recorded'} · {data.cdc_name || 'CDC not recorded'}</p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={async () => {
+              try {
+                const res = await api.get(`/special-needs-assessments/child/${data.id}/pdf/`, { responseType: 'blob' });
+                const url = window.URL.createObjectURL(new Blob([res.data], { type: 'application/pdf' }));
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = `ECCD_Summary_${(data.name || data.id).toString().replace(/\s+/g, '_')}.pdf`;
+                a.click();
+                setTimeout(() => window.URL.revokeObjectURL(url), 1000);
+              } catch {
+                window.print();
+              }
+            }}
+            className="rounded-xl bg-[#0f4b94] px-4 py-2 text-xs font-black text-white shadow-xs hover:bg-[#0b3b76]"
+          >
+            Download Official PDF
+          </button>
+          <button
+            type="button"
+            onClick={() => window.print()}
+            className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-black text-slate-700 hover:bg-slate-50"
+          >
+            Print Results
+          </button>
+        </div>
+      </header>
       <AssessmentResults child={data} />
     </> : <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
       <h1 className="text-2xl font-bold tracking-tight text-slate-950">ECCD Child Development Results</h1><p className="mt-2 text-sm text-slate-500">Select an enrolled child to view their 7-domain ECCD Checklist results and progress.</p>

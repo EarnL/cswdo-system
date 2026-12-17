@@ -13,10 +13,11 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from core.permissions import ChildReportPermission
 
-from core.models import CDC, Report, SpecialNeedsAssessment
+from core.models import CDC, Child, Report, SpecialNeedsAssessment
 from core.serializers import SpecialNeedsAssessmentSerializer
 from core.services.activity_log_service import ActivityLogService
 from core.services.grant_to_operate_service import GrantToOperateService
+from core.services.report_file_service import ReportFileService
 
 
 class SpecialNeedsAssessmentViewSet(viewsets.ModelViewSet):
@@ -126,13 +127,157 @@ class SpecialNeedsAssessmentViewSet(viewsets.ModelViewSet):
         ActivityLogService.log(request.user, 'special_needs_submitted', f'Special needs assessment submitted for {assessment.child.name}.', 'special_needs_assessment', assessment.id)
         return Response(self.get_serializer(assessment).data)
 
+    def _build_assessment_pdf_bytes(self, assessment):
+        profile = assessment.child_profile or {}
+        ds = assessment.domain_scores or {}
+        scaled = ds.get('scaled_scores') or {}
+        stage_labels = {'first': '1st Assessment', 'second': '2nd Assessment', 'third': '3rd Assessment'}
+        stage_label = stage_labels.get(assessment.assessment_type, assessment.assessment_type or 'Assessment')
+        child_name = assessment.child.name if assessment.child else profile.get('child_name', 'Child')
+        cdc_name = assessment.cdc.name if assessment.cdc else ''
+        brgy_name = assessment.cdc.barangay.name if assessment.cdc and assessment.cdc.barangay else ''
+
+        lines = [
+            'CITY GOVERNMENT OF LUCENA',
+            'City Social Welfare and Development Office (CSWDO)',
+            "OFFICIAL ECCD CHILD DEVELOPMENT CHECKLIST (CHILD'S RECORD 2)",
+            '',
+            f'Child Name: {child_name}   |   Stage: {stage_label}',
+            f'Center: {cdc_name}   |   Barangay: {brgy_name}',
+            f'Assessment Date: {assessment.assessment_date}   |   Status: {assessment.get_status_display()}',
+            f'Examiner / CDW: {assessment.examiner_name or (assessment.assessed_by.get_full_name() if assessment.assessed_by else "")}',
+            f'Sum of Scaled Scores: {ds.get("sum_of_scaled_scores", "N/A")}   |   Standard Score: {ds.get("standard_score", "N/A")}',
+            f'Official Interpretation: {assessment.get_result_display() or assessment.result}',
+            '--------------------------------------------------------------------------------',
+            'DOMAIN SUMMARY (RAW SCORE & SCALED SCORE 1-19)',
+        ]
+        domain_titles = [
+            ('gross_motor', 'Gross Motor Domain'),
+            ('fine_motor', 'Fine Motor Domain'),
+            ('self_help', 'Self-Help Domain'),
+            ('receptive_language', 'Receptive Language Domain'),
+            ('expressive_language', 'Expressive Language Domain'),
+            ('cognitive', 'Cognitive Domain'),
+            ('social_emotional', 'Social-Emotional Domain'),
+        ]
+        for key, title in domain_titles:
+            info = ds.get(key) or {}
+            raw = info.get('raw_score', info.get('present', 0))
+            total = info.get('total', '')
+            sc = scaled.get(key, 'N/A')
+            lines.append(f'  {title:28s} | Raw: {raw}/{total}  | Scaled Score: {sc}')
+
+        lines.append('')
+        lines.append('--------------------------------------------------------------------------------')
+        lines.append('CHECKLIST ITEM DETAILS')
+        checklist = assessment.checklist or {}
+        for key, title in domain_titles:
+            items = checklist.get(key) or []
+            if not items:
+                continue
+            lines.append('')
+            lines.append(title.upper())
+            for idx, item in enumerate(items, start=1):
+                mark = '[PRESENT]' if item.get('present') == 'present' else '[UNABLE] ' if item.get('present') == 'unable' else '[  --  ] '
+                lbl = str(item.get('label', '')).replace('\n', ' ').strip()
+                if len(lbl) > 74:
+                    lbl = lbl[:71] + '...'
+                lines.append(f'  {idx:2d}. {mark} {lbl}')
+                cm = str(item.get('comments', '')).strip()
+                if cm:
+                    lines.append(f'        Remarks: {cm[:82]}')
+
+        lines.extend([
+            '',
+            '--------------------------------------------------------------------------------',
+            f'Evaluator Remarks: {(assessment.remarks or "None recorded.")[:100]}',
+            '',
+            'Prepared by: ___________________________    Parent/Guardian: ___________________________',
+            f'             {assessment.examiner_name or "Child Development Worker"}',
+        ])
+        pages = [lines[i:i + 46] for i in range(0, len(lines), 46)] or [lines]
+        return ReportFileService._build_pdf_from_pages(pages)
+
     @action(detail=True, methods=['get'])
     def download(self, request, pk=None):
         assessment = self.get_object()
-        html = self._render_assessment_html(assessment)
-        filename = f'special-needs-assessment-{assessment.id}.html'
-        response = HttpResponse(html, content_type='text/html; charset=utf-8')
+        pdf_bytes = self._build_assessment_pdf_bytes(assessment)
+        safe_name = (assessment.child.name if assessment.child else f'record-{assessment.id}').replace(' ', '_')
+        filename = f'ECCD_Checklist_{safe_name}_{assessment.assessment_type}.pdf'
+        response = HttpResponse(pdf_bytes, content_type='application/pdf')
         response['Content-Disposition'] = f'attachment; filename="{filename}"'
+        return response
+
+    @action(detail=False, methods=['get'], url_path=r'child/(?P<child_id>\d+)/pdf')
+    def child_pdf(self, request, child_id=None):
+        records = list(
+            self.get_queryset()
+            .filter(child_id=child_id)
+            .order_by('assessment_date', 'id')
+        )
+        child = Child.objects.select_related('cdc', 'cdc__barangay').filter(pk=child_id).first()
+        if not child:
+            return Response({'error': 'Child not found.'}, status=status.HTTP_404_NOT_FOUND)
+        if request.user.role == 'cdw' and (not child.cdc or child.cdc.assigned_cdw_id != request.user.id):
+            return Response({'error': 'Not authorized for this child.'}, status=status.HTTP_403_FORBIDDEN)
+
+        by_stage = {r.assessment_type: r for r in records}
+        brgy_name = child.cdc.barangay.name if child.cdc and child.cdc.barangay else ''
+        lines = [
+            'CITY GOVERNMENT OF LUCENA',
+            'City Social Welfare and Development Office (CSWDO)',
+            "ECCD CHILD'S RECORD 2 — 1ST, 2ND & 3RD ASSESSMENT SUMMARY",
+            '',
+            f'Child Name: {child.name}   |   Student ID: {child.student_id or "N/A"}',
+            f'Date of Birth: {child.date_of_birth or "N/A"}   |   Age: {child.age or "N/A"} yrs   |   Sex: {child.sex or "N/A"}',
+            f'Center: {child.cdc.name if child.cdc else "N/A"}   |   Barangay: {brgy_name}',
+            '--------------------------------------------------------------------------------',
+            'STAGE COMPARISON SUMMARY',
+        ]
+        for st_key, st_label in [('first', '1st Assessment'), ('second', '2nd Assessment'), ('third', '3rd Assessment')]:
+            rec = by_stage.get(st_key)
+            if rec:
+                ds = rec.domain_scores or {}
+                lines.append(
+                    f'  {st_label:16s} | Date: {rec.assessment_date} | Sum: {ds.get("sum_of_scaled_scores", "-")} | Std Score: {ds.get("standard_score", "-")} | {rec.get_result_display() or rec.result}'
+                )
+            else:
+                lines.append(f'  {st_label:16s} | Not yet conducted')
+
+        lines.append('')
+        lines.append('7-DOMAIN SCALED SCORES (1-19) ACROSS EVALUATIONS')
+        lines.append(f'  {"Domain":28s} | {"1st":>6s} | {"2nd":>6s} | {"3rd":>6s}')
+        lines.append('  ' + '-' * 56)
+        domain_titles = [
+            ('gross_motor', 'Gross Motor Domain'),
+            ('fine_motor', 'Fine Motor Domain'),
+            ('self_help', 'Self-Help Domain'),
+            ('receptive_language', 'Receptive Language Domain'),
+            ('expressive_language', 'Expressive Language Domain'),
+            ('cognitive', 'Cognitive Domain'),
+            ('social_emotional', 'Social-Emotional Domain'),
+        ]
+        for key, title in domain_titles:
+            vals = []
+            for st_key in ('first', 'second', 'third'):
+                rec = by_stage.get(st_key)
+                sc = (rec.domain_scores or {}).get('scaled_scores', {}).get(key) if rec else None
+                vals.append(str(sc) if sc not in (None, '') else '-')
+            lines.append(f'  {title:28s} | {vals[0]:>6s} | {vals[1]:>6s} | {vals[2]:>6s}')
+
+        latest = records[-1] if records else None
+        lines.extend([
+            '',
+            '--------------------------------------------------------------------------------',
+            f'Latest Remarks: {(latest.remarks if latest and latest.remarks else "No additional remarks recorded.")[:100]}',
+            '',
+            'Prepared by: ___________________________    Parent/Guardian: ___________________________',
+        ])
+        pages = [lines[i:i + 46] for i in range(0, len(lines), 46)] or [lines]
+        pdf_bytes = ReportFileService._build_pdf_from_pages(pages)
+        safe_name = (child.name or f'child-{child.id}').replace(' ', '_')
+        response = HttpResponse(pdf_bytes, content_type='application/pdf')
+        response['Content-Disposition'] = f'attachment; filename="ECCD_Summary_{safe_name}.pdf"'
         return response
 
     def _summary_context(self, params):
