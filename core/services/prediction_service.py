@@ -204,6 +204,18 @@ class PredictionService:
             [round(total_capacity / PredictionService.CHILDREN_PER_SESSION, 1)] * 5
             if total_capacity is not None else [None] * 5
         )
+        # Expose up to 3 prior historical actual years (e.g., 2023, 2024, 2025) for transparent chart plotting
+        hist_years = [today.year - 3, today.year - 2, today.year - 1]
+        hist_totals = []
+        for hy in hist_years:
+            yr_vals = []
+            for c in cdcs:
+                match = next((h['value'] for h in (c.get('history') or []) if str(h.get('date', '')).startswith(f'{hy}-')), None)
+                if match is not None:
+                    yr_vals.append(match)
+            hist_totals.append(round(sum(yr_vals), 1) if yr_vals else None)
+        series['historical_labels'] = [str(y) for y in hist_years]
+        series['historical_enrollment'] = hist_totals
         current_total, final_total = series['enrollment'][0], series['enrollment'][-1]
         validation_rows = [c['validation'] for c in cdcs]
         tested = sum(v['held_out_periods'] for v in validation_rows)

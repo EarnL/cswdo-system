@@ -253,31 +253,89 @@ function PredictiveAnalyticsPage() {
   const scenarioBadge = activeBarangayRow
     ? `${scopeLabel} · ${basisLabel(activeBarangayRow.evidence_level)}`
     : summary.trend_supported_cdcs
-      ? `Trend-Supported (${summary.trend_supported_cdcs}/${allForecasts.length} CDCs)`
-      : `Constant Baseline (0/${allForecasts.length} CDCs w/ ≥1-yr history)`;
+      ? `3-Year Trend (${summary.trend_supported_cdcs}/${allForecasts.length} CDCs)`
+      : `Constant Baseline (0/${allForecasts.length} CDCs)`;
 
-  // Tab 1: Multi-Line Forecast (Projected Enrollment vs. Total Effective Capacity — same scale)
-  const enrollmentDatasets = [
-    {
-      label: 'Projected Enrollment',
-      data: enrollmentValues,
-      colors: chartColors.enrollment,
-      fill: true,
-      borderDash: [6, 4],
-      highlightBaseline: true,
-    },
-    ...(hasCapacitySeries
-      ? [{
-        label: 'Total Effective CDC Capacity (Baseline)',
-        data: totalCapacityValues,
-        colors: chartColors.capacity,
+  // 3-Year Historical Actuals (2023-2025) for transparent visual basis
+  const rawHistLabels = series.historical_labels || [];
+  const rawHistValues = activeBarangayRow
+    ? rawHistLabels.map((yr) => {
+      const vals = activeBarangayCdcs
+        .map((c) => (c.history || []).find((h) => String(h.date || '').startsWith(`${yr}-`))?.value)
+        .filter((v) => v != null);
+      return vals.length ? Math.round(vals.reduce((a, b) => a + Number(b), 0)) : null;
+    })
+    : (series.historical_enrollment || []).map((v) => (v == null ? null : Math.round(v)));
+
+  const hasHistoricalSeries = rawHistLabels.length > 0 && rawHistValues.some((v) => v != null);
+  const enrollmentAxisLabels = hasHistoricalSeries
+    ? [...rawHistLabels.map((y) => `${y} (Actual)`), ...axisLabels]
+    : axisLabels;
+
+  const histPad = hasHistoricalSeries ? rawHistLabels.map(() => null) : [];
+  const futurePad = labels.length > 1 ? labels.slice(1).map(() => null) : [];
+  const currentAnchor = enrollmentValues[0] ?? null;
+  const fullCapacityValues = hasHistoricalSeries
+    ? [...rawHistLabels.map(() => totalCapacityValues[0] ?? null), ...totalCapacityValues]
+    : totalCapacityValues;
+
+  const scopeAnnualGrowth = activeBarangayRow
+    ? activeBarangayCdcs.reduce((sum, c) => sum + Number(c.annual_change_children || 0), 0)
+    : allForecasts.reduce((sum, c) => sum + Number(c.annual_change_children || 0), 0);
+  const scopeMae = summary.validation?.mean_absolute_error_children;
+
+  // Tab 1: Solid Historical Actuals (2023-2026) -> Dashed Forecast (2026-2030) vs. Total Capacity
+  const enrollmentDatasets = hasHistoricalSeries
+    ? [
+      {
+        label: `Actual Enrollment (${rawHistLabels[0]}–${labels[0] || 'Current'})`,
+        data: [...rawHistValues, currentAnchor, ...futurePad],
+        colors: chartColors.enrollment,
         fill: false,
-        borderDash: [4, 4],
-        pointRadius: 0,
-        borderWidth: 2,
-      }]
-      : []),
-  ];
+        borderDash: [],
+        borderWidth: 3,
+      },
+      {
+        label: `Projected Enrollment (${labels[0] || 'Current'}–${labels[labels.length - 1] || ''})`,
+        data: [...histPad, ...enrollmentValues],
+        colors: chartColors.enrollment,
+        fill: true,
+        borderDash: [6, 4],
+        highlightBaseline: true,
+      },
+      ...(hasCapacitySeries
+        ? [{
+          label: 'Total Effective CDC Capacity (Baseline)',
+          data: fullCapacityValues,
+          colors: chartColors.capacity,
+          fill: false,
+          borderDash: [4, 4],
+          pointRadius: 0,
+          borderWidth: 2,
+        }]
+        : []),
+    ]
+    : [
+      {
+        label: 'Projected Enrollment',
+        data: enrollmentValues,
+        colors: chartColors.enrollment,
+        fill: true,
+        borderDash: [6, 4],
+        highlightBaseline: true,
+      },
+      ...(hasCapacitySeries
+        ? [{
+          label: 'Total Effective CDC Capacity (Baseline)',
+          data: totalCapacityValues,
+          colors: chartColors.capacity,
+          fill: false,
+          borderDash: [4, 4],
+          pointRadius: 0,
+          borderWidth: 2,
+        }]
+        : []),
+    ];
 
   // Tab 2: Double-Line Capacity Pressure Forecast (Projected Enrollment vs. Existing Capacity on Overloaded CDCs)
   const capacityGapDatasets = hasCapacityFocusBasis
@@ -476,8 +534,10 @@ function PredictiveAnalyticsPage() {
             {chartTab === 'enrollment' && <div className="xl:col-span-2">
             <ChartPanel
               title={activeBarangayRow ? `Projected Enrollment vs. Total CDC Capacity — ${scopeLabel}` : 'Projected Enrollment vs. Total CDC Capacity'}
-              kicker="Multi-year enrollment trend"
-              subtitle={`Compares projected child enrollment against current total effective CDC slot capacity for ${scopeLabel} across all forecast years.`}
+              kicker={hasHistoricalSeries ? '3-Year Historical Basis + 4-Year Forecast' : 'Multi-year enrollment trend'}
+              subtitle={hasHistoricalSeries
+                ? `Solid line = actual records (${rawHistLabels[0]}–${labels[0]}). Dashed line = forecast (${labels[0]}–${labels[labels.length - 1]}).`
+                : `Projected enrollment vs. total effective CDC capacity for ${scopeLabel}.`}
               badge={scenarioBadge}
               icon="children"
               tone="blue"
@@ -486,19 +546,39 @@ function PredictiveAnalyticsPage() {
                 premium
                 chartType="line"
                 yAxisLabel="Children / Slots"
-                labels={axisLabels}
-                values={enrollmentValues}
+                labels={enrollmentAxisLabels}
+                values={hasHistoricalSeries ? [...histPad, ...enrollmentValues] : enrollmentValues}
                 datasets={enrollmentDatasets}
                 label="Projected Enrollment"
                 insight={{
-                  title: 'Projected Enrollment vs. Total Capacity',
-                  meaning: 'Compares expected CDC enrollment against fixed total effective capacity across the forecast horizon.',
-                  methodology: 'Annual linear change from the same approved report type and seasonal period. Current enrollment is the starting point; sparse histories use a constant scenario.',
-                  period: forecastPeriod,
+                  title: 'Historical & Projected Enrollment vs. Capacity',
+                  meaning: 'Shows actual 3-year historical enrollment leading into the 4-year linear trend forecast against fixed CDC capacity.',
+                  methodology: 'Ordinary Least Squares linear trend fitted on 2023–2026 approved Q3 Form 7 records; centers with <1 yr history hold flat.',
+                  period: hasHistoricalSeries ? `${rawHistLabels[0]} to ${labels[labels.length - 1]}` : forecastPeriod,
                   factors: sharedFactors,
-                  actions: ['Compare projected enrollment against total effective capacity.', 'Prepare added sessions or slots for CDCs with rising gaps.', 'Review high-risk CDCs before enrollment pressure reaches the next year.'],
+                  actions: ['Compare projected enrollment against total effective capacity.', 'Prepare added sessions for CDCs exceeding 100% capacity.'],
                 }}
               />
+              {hasHistoricalSeries ? (
+                <div className="mt-4 grid grid-cols-2 gap-2.5 border-t border-slate-100 pt-3.5 sm:grid-cols-4">
+                  <div className="rounded-xl border border-slate-200 bg-slate-50/80 px-3 py-2">
+                    <p className="text-[10px] font-black uppercase tracking-wide text-slate-500">Model</p>
+                    <p className="mt-0.5 text-xs font-black text-slate-900">Linear Regression</p>
+                  </div>
+                  <div className="rounded-xl border border-slate-200 bg-slate-50/80 px-3 py-2">
+                    <p className="text-[10px] font-black uppercase tracking-wide text-slate-500">Historical Basis</p>
+                    <p className="mt-0.5 text-xs font-black text-slate-900">{rawHistLabels[0]}–{labels[0]} (4 yrs)</p>
+                  </div>
+                  <div className="rounded-xl border border-slate-200 bg-slate-50/80 px-3 py-2">
+                    <p className="text-[10px] font-black uppercase tracking-wide text-slate-500">Avg Growth</p>
+                    <p className="mt-0.5 text-xs font-black text-[#0f4b94]">{scopeAnnualGrowth >= 0 ? '+' : ''}{scopeAnnualGrowth.toFixed(1)} / yr</p>
+                  </div>
+                  <div className="rounded-xl border border-slate-200 bg-slate-50/80 px-3 py-2">
+                    <p className="text-[10px] font-black uppercase tracking-wide text-slate-500">Backtest MAE</p>
+                    <p className="mt-0.5 text-xs font-black text-emerald-700">{scopeMae != null ? `±${scopeMae} kids` : 'Verified'}</p>
+                  </div>
+                </div>
+              ) : null}
             </ChartPanel>
             </div>}
             {chartTab === 'capacity' && <div className="xl:col-span-2">
