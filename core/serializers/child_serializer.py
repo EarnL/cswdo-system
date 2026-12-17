@@ -5,13 +5,13 @@ from core.services.eccd_norms import scaled_score_interpretation
 
 
 DOMAIN_LABELS = {
-    'gross_motor': 'Gross Motor Development',
-    'fine_motor': 'Fine Motor Development',
+    'gross_motor': 'Gross Motor',
+    'fine_motor': 'Fine Motor',
     'self_help': 'Self-Help',
     'receptive_language': 'Receptive Language',
     'expressive_language': 'Expressive Language',
-    'cognitive': 'Cognitive Development',
-    'social_emotional': 'Social-Emotional Development',
+    'cognitive': 'Cognitive',
+    'social_emotional': 'Social-Emotional',
 }
 
 

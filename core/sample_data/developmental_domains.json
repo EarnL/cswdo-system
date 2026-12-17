@@ -1,7 +1,7 @@
 [
   {
     "key": "gross_motor",
-    "title": "Gross Motor Domain",
+    "title": "Gross Motor",
     "items": [
       "Climbs on chair or other elevated piece of furniture like a bed without help",
       "Walks backwards",
@@ -20,7 +20,7 @@
   },
   {
     "key": "fine_motor",
-    "title": "Fine Motor Domain",
+    "title": "Fine Motor",
     "items": [
       "Uses all five fingers to get food/toys placed on a flat surface",
       "Picks up objects with thumb and index finger",
@@ -37,7 +37,7 @@
   },
   {
     "key": "self_help",
-    "title": "Self-Help Domain",
+    "title": "Self-Help",
     "items": [
       "Feeds self with finger food using fingers",
       "Feeds self using fingers to eat rice/viands with spillage",
@@ -70,7 +70,7 @@
   },
   {
     "key": "receptive_language",
-    "title": "Receptive Language Domain",
+    "title": "Receptive Language",
     "items": [
       "Points to a family member when asked to do so",
       "Points to five body parts on himself when asked to do so",
@@ -81,7 +81,7 @@
   },
   {
     "key": "expressive_language",
-    "title": "Expressive Language Domain",
+    "title": "Expressive Language",
     "items": [
       "Uses five to 20 recognizable words",
       "Uses pronouns",
@@ -95,7 +95,7 @@
   },
   {
     "key": "cognitive",
-    "title": "Cognitive Domain",
+    "title": "Cognitive",
     "items": [
       "Looks in the direction of fallen object",
       "Looks for a partially hidden object",
@@ -122,7 +122,7 @@
   },
   {
     "key": "social_emotional",
-    "title": "Social-Emotional Domain",
+    "title": "Social-Emotional",
     "items": [
       "Enjoys watching activities of nearby people or animals",
       "Friendly with strangers but initially may show slight anxiety or shyness",

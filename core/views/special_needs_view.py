@@ -152,13 +152,13 @@ class SpecialNeedsAssessmentViewSet(viewsets.ModelViewSet):
             'DOMAIN SUMMARY (RAW SCORE & SCALED SCORE 1-19)',
         ]
         domain_titles = [
-            ('gross_motor', 'Gross Motor Domain'),
-            ('fine_motor', 'Fine Motor Domain'),
-            ('self_help', 'Self-Help Domain'),
-            ('receptive_language', 'Receptive Language Domain'),
-            ('expressive_language', 'Expressive Language Domain'),
-            ('cognitive', 'Cognitive Domain'),
-            ('social_emotional', 'Social-Emotional Domain'),
+            ('gross_motor', 'Gross Motor'),
+            ('fine_motor', 'Fine Motor'),
+            ('self_help', 'Self-Help'),
+            ('receptive_language', 'Receptive Language'),
+            ('expressive_language', 'Expressive Language'),
+            ('cognitive', 'Cognitive'),
+            ('social_emotional', 'Social-Emotional'),
         ]
         for key, title in domain_titles:
             info = ds.get(key) or {}
@@ -249,13 +249,13 @@ class SpecialNeedsAssessmentViewSet(viewsets.ModelViewSet):
         lines.append(f'  {"Domain":28s} | {"1st":>6s} | {"2nd":>6s} | {"3rd":>6s}')
         lines.append('  ' + '-' * 56)
         domain_titles = [
-            ('gross_motor', 'Gross Motor Domain'),
-            ('fine_motor', 'Fine Motor Domain'),
-            ('self_help', 'Self-Help Domain'),
-            ('receptive_language', 'Receptive Language Domain'),
-            ('expressive_language', 'Expressive Language Domain'),
-            ('cognitive', 'Cognitive Domain'),
-            ('social_emotional', 'Social-Emotional Domain'),
+            ('gross_motor', 'Gross Motor'),
+            ('fine_motor', 'Fine Motor'),
+            ('self_help', 'Self-Help'),
+            ('receptive_language', 'Receptive Language'),
+            ('expressive_language', 'Expressive Language'),
+            ('cognitive', 'Cognitive'),
+            ('social_emotional', 'Social-Emotional'),
         ]
         for key, title in domain_titles:
             vals = []

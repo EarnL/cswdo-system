@@ -236,6 +236,8 @@ function SpecialNeedsAssessmentPage() {
   const [activeDomainIdx, setActiveDomainIdx] = useState(0);
   const [showAllProcedures, setShowAllProcedures] = useState(false);
   const [expandedGuides, setExpandedGuides] = useState({});
+  const [showProfileDetails, setShowProfileDetails] = useState(false);
+  const [showAdminGuide, setShowAdminGuide] = useState(false);
   const [form, setForm] = useState({
     assessment_type: 'first',
     assessment_date: today(),
@@ -862,95 +864,77 @@ function SpecialNeedsAssessmentPage() {
           </div>
         )}
         <fieldset disabled={!editable} className="min-w-0">
-        <form className="space-y-5" onSubmit={(event) => event.preventDefault()}>
-          <section className="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm">
-            <div className="border-b border-slate-200 bg-slate-50 px-5 py-4">
-              <h2 className="text-xl font-black text-[#0f4b94]">Sociodemographic Profile</h2>
-              <p className="mt-1 text-sm text-slate-500">Select an enrolled child. Available profile details are filled automatically.</p>
-            </div>
-            <div className="p-5">
-              <div className="mb-5 grid gap-3 md:grid-cols-3">
-                {assessmentProgress.map((item) => (
-                  <button
-                    key={item.value}
-                    type="button"
-                    onClick={() => changeAssessmentType(item.value)}
-                    className={`rounded-2xl border p-3 text-left transition ${
-                      form.assessment_type === item.value
-                        ? 'border-[#0f4b94] bg-blue-50 text-[#0f4b94]'
-                        : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300 hover:bg-slate-50'
-                    }`}
-                  >
-                    <p className="text-xs font-black uppercase tracking-wide">{item.label}</p>
-                    <p className="mt-2 text-2xl font-black">{item.pending}</p>
-                    <p className="mt-1 text-xs font-semibold opacity-75">{item.completed} completed | {item.pending} pending</p>
-                  </button>
-                ))}
-              </div>
-
-              <details className="mb-5 rounded-xl border border-slate-200 p-3"><summary className="cursor-pointer text-sm font-semibold text-slate-700">Previous assessment progress</summary><div className="mt-3"><ChildVisualSummary summary={selectedChildSummary} /></div></details>
-
-              <div className="grid gap-x-4 gap-y-5 md:grid-cols-3">
-                <label className="block text-sm font-bold text-slate-700">Child's Name
+        <form className="space-y-4" onSubmit={(event) => event.preventDefault()}>
+          {/* Compact 1-Bar Child & Assessment Header + Collapsible Sociodemographic Profile */}
+          <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+            <div className="p-4 sm:p-5">
+              <div className="grid gap-3 md:grid-cols-4">
+                <label className="block text-xs font-bold uppercase tracking-wide text-slate-600">Child&apos;s Name
                   <select
                     value={selectedChildId}
                     onChange={(event) => changeChildSelection(event.target.value)}
                     disabled={!childOptions.length}
-                    className="mt-2 w-full rounded-xl border border-slate-300 px-3 py-2"
+                    className="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-bold text-slate-900"
                   >
                     <option value="">{childOptions.length ? 'Select enrolled child' : 'No enrolled children available'}</option>
                     {childOptions.map((child) => <option key={child.id} value={child.id}>{child.name}</option>)}
                   </select>
                 </label>
-                <label className="block text-sm font-bold text-slate-700">Assessment
-                  <select value={form.assessment_type} onChange={(event) => changeAssessmentType(event.target.value)} className="mt-2 w-full rounded-xl border border-slate-300 px-3 py-2">
+                <label className="block text-xs font-bold uppercase tracking-wide text-slate-600">Stage
+                  <select value={form.assessment_type} onChange={(event) => changeAssessmentType(event.target.value)} className="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-bold text-slate-900">
                     {assessmentOptions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
                   </select>
                 </label>
-                <label className="block text-sm font-bold text-slate-700">Assessment Date
-                  <input type="date" value={form.assessment_date} onChange={(event) => setForm((current) => ({ ...current, assessment_date: event.target.value }))} className="mt-2 w-full rounded-xl border border-slate-300 px-3 py-2" />
+                <label className="block text-xs font-bold uppercase tracking-wide text-slate-600">Assessment Date
+                  <input type="date" value={form.assessment_date} onChange={(event) => setForm((current) => ({ ...current, assessment_date: event.target.value }))} className="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-bold text-slate-900" />
                 </label>
-                <label className="block text-sm font-bold text-slate-700">Examiner / CDW Name
-                  <input value={form.examiner_name} onChange={(event) => setForm((current) => ({ ...current, examiner_name: event.target.value }))} className="mt-2 w-full rounded-xl border border-slate-300 px-3 py-2" />
-                </label>
-                <label className="block text-sm font-bold text-slate-700 md:col-span-2">Place Where Test is Administered
-                  <input value={form.place_administered} onChange={(event) => setForm((current) => ({ ...current, place_administered: event.target.value }))} className="mt-2 w-full rounded-xl border border-slate-300 px-3 py-2" />
-                </label>
-              {[
-                ['sex', 'Sex'], ['date_of_birth', 'Date of Birth'], ['address', 'Address'], ['handedness', 'Handedness'], ['presently_studying', 'Presently Studying'], ['school_name', 'School / Learning Center / Day Care'],
-                ['father_name', "Father's Name"], ['father_age', "Father's Age"], ['father_occupation', "Father's Occupation"], ['father_education', "Father's Educational Attainment"],
-                ['mother_name', "Mother's Name"], ['mother_age', "Mother's Age"], ['mother_occupation', "Mother's Occupation"], ['mother_education', "Mother's Educational Attainment"],
-                ['siblings_count', 'Number of Siblings'], ['birth_order', 'Birth Order'],
-              ].map(([key, label]) => <label key={key} className="block text-sm font-bold text-slate-700">{label}<input type={key === 'date_of_birth' ? 'date' : 'text'} value={form.child_profile[key] || ''} onChange={(event) => updateProfile(key, event.target.value)} className="mt-2 w-full rounded-xl border border-slate-300 px-3 py-2" /></label>)}
-              </div>
-              {selectedChild ? <p className="mt-4 text-sm font-semibold text-slate-500">Linked child record: Age {selectedChild.age}, {selectedChild.cdc_name}, {selectedChild.barangay_name}, CDW {selectedChild.assigned_cdw_name}</p> : null}
-              <div className="mt-4 rounded-2xl border border-sky-200 bg-sky-50/70 p-4">
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div>
-                    <p className="text-[11px] font-black uppercase tracking-wide text-[#0f4b94]">Official ECCD Chronological Age (30-Day Rule, No Rounding)</p>
-                    <p className="mt-1 text-base font-black text-slate-950">
-                      Age on Assessment Date: <span className="text-[#0f4b94]">{ageInfo.label}</span>
-                      {!ageInfo.is_estimated ? <span className="ml-2 text-xs font-bold text-slate-500">({ageInfo.decimal_label} yrs)</span> : null}
-                    </p>
-                  </div>
-                  <span className="rounded-full border border-sky-300 bg-white px-3 py-1 text-xs font-black text-[#0f4b94]">
-                    Active Norm Table: {ageInfo.bracket_label}
-                  </span>
+                <div className="flex flex-col justify-center rounded-xl border border-sky-200 bg-sky-50/70 px-3 py-2">
+                  <span className="text-[10px] font-black uppercase tracking-wide text-[#0f4b94]">ECCD Age (30-Day Rule)</span>
+                  <span className="mt-0.5 text-sm font-black text-slate-950">{ageInfo.label}</span>
+                  <span className="text-[11px] font-bold text-slate-600">Norm: {ageInfo.bracket_label}</span>
                 </div>
-                {ageInfo.out_of_range_note ? (
-                  <p className="mt-2 text-xs font-semibold text-amber-800">{ageInfo.out_of_range_note}</p>
-                ) : (
-                  <p className="mt-1.5 text-xs text-slate-600">
-                    Raw scores are automatically converted into Scaled Scores (1–19) and Standard Score using the official Philippine ECCD Child&apos;s Record 2 table for ages {ageInfo.bracket_label}.
-                  </p>
-                )}
               </div>
-            </div>
-          </section>
 
-          <section className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm">
-            <h2 className="text-xl font-black text-[#0f4b94]">How to Administer</h2>
-            <p className="mt-2 text-sm leading-6 text-slate-600">There is no pass or fail score. Some questions are for older children. Do not teach or coach the child. If the child exhibits the skill or behavior, mark Present. If not, mark Unable and write comments explaining why the child was unable to demonstrate the behavior.</p>
+              <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3">
+                <p className="text-xs text-slate-500">
+                  {selectedChild
+                    ? <>Auto-filled from child record · <strong>{selectedChild.cdc_name}</strong> ({selectedChild.barangay_name})</>
+                    : 'Select an enrolled child to auto-fill Sociodemographic Profile.'}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setShowProfileDetails((prev) => !prev)}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs font-black text-slate-700 hover:bg-slate-50"
+                >
+                  <span>Sociodemographic Profile</span>
+                  <span>{showProfileDetails ? 'Hide ▲' : 'Show / Edit ▼'}</span>
+                </button>
+              </div>
+
+              {ageInfo.out_of_range_note ? (
+                <p className="mt-2 rounded-lg bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-800">{ageInfo.out_of_range_note}</p>
+              ) : null}
+
+              {showProfileDetails ? (
+                <div className="mt-4 space-y-4 border-t border-slate-100 pt-4">
+                  <details className="rounded-xl border border-slate-200 p-3"><summary className="cursor-pointer text-xs font-bold text-slate-700">Previous assessment progress</summary><div className="mt-3"><ChildVisualSummary summary={selectedChildSummary} /></div></details>
+                  <div className="grid gap-3 md:grid-cols-3">
+                    <label className="block text-xs font-bold text-slate-700">Examiner / CDW Name
+                      <input value={form.examiner_name} onChange={(event) => setForm((current) => ({ ...current, examiner_name: event.target.value }))} className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+                    </label>
+                    <label className="block text-xs font-bold text-slate-700 md:col-span-2">Place Where Test is Administered
+                      <input value={form.place_administered} onChange={(event) => setForm((current) => ({ ...current, place_administered: event.target.value }))} className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+                    </label>
+                    {[
+                      ['sex', 'Sex'], ['date_of_birth', 'Date of Birth'], ['address', 'Address'], ['handedness', 'Handedness'], ['presently_studying', 'Presently Studying'], ['school_name', 'School / Learning Center / Day Care'],
+                      ['father_name', "Father's Name"], ['father_age', "Father's Age"], ['father_occupation', "Father's Occupation"], ['father_education', "Father's Educational Attainment"],
+                      ['mother_name', "Mother's Name"], ['mother_age', "Mother's Age"], ['mother_occupation', "Mother's Occupation"], ['mother_education', "Mother's Educational Attainment"],
+                      ['siblings_count', 'Number of Siblings'], ['birth_order', 'Birth Order'],
+                    ].map(([key, label]) => <label key={key} className="block text-xs font-bold text-slate-700">{label}<input type={key === 'date_of_birth' ? 'date' : 'text'} value={form.child_profile[key] || ''} onChange={(event) => updateProfile(key, event.target.value)} className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" /></label>)}
+                  </div>
+                </div>
+              ) : null}
+            </div>
           </section>
 
           {/* Clean 1-Domain-at-a-Time Tabbed ECCD Checklist */}
@@ -992,10 +976,17 @@ function SpecialNeedsAssessmentPage() {
                 })}
               </div>
 
-              {/* Active Domain Header + Compact 1-Line Materials Strip + Procedure Toggle */}
+              {/* Active Domain Header + Compact 1-Line Materials Strip + Procedure & Guide Toggles */}
               <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
                 <h2 className="text-xl font-black text-[#0f4b94]">{domain.title}</h2>
-                <div className="flex flex-wrap items-center gap-2.5">
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setShowAdminGuide((prev) => !prev)}
+                    className="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-bold text-slate-600 hover:border-[#0f4b94] hover:text-[#0f4b94]"
+                  >
+                    {showAdminGuide ? 'Hide How to Administer ▲' : 'How to Administer ▼'}
+                  </button>
                   <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-100">
                     <input
                       type="checkbox"
@@ -1010,6 +1001,12 @@ function SpecialNeedsAssessmentPage() {
                   </span>
                 </div>
               </div>
+
+              {showAdminGuide ? (
+                <div className="mt-3 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-xs leading-5 text-slate-600">
+                  <strong className="font-black text-slate-800">How to Administer:</strong> There is no pass or fail score. Some questions are for older children. Do not teach or coach the child. If the child exhibits the skill or behavior, mark <strong>Present</strong>. If not, mark <strong>Unable</strong> and write a short remark.
+                </div>
+              ) : null}
 
               {prepKit ? (
                 <div className="mt-3 flex flex-wrap items-center gap-1.5 rounded-xl border border-sky-200 bg-sky-50/60 px-3.5 py-2 text-xs">
